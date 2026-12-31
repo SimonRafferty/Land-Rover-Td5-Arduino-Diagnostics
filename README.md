@@ -1,5 +1,7 @@
 # Land Rover Td5 ECU Interface for ESP32
 
+> **Looking for the Td5-Now dongle?** Its firmware, web app, Android app, hardware files and web flasher are in [Td5-Diagnostic-App](https://github.com/SimonRafferty/Td5-Diagnostic-App). This repository is the separate, experimental ESP-NOW project.
+
 **EXPERIMENTAL PROJECT - TESTING ONGOING**
 
 An experimental Arduino implementation for communicating with pre-2006 Land Rover Td5 engine ECUs via K-Line interface. This project attempts to extract vehicle data including speed, brake pedal status, engine parameters, and diagnostic information using the proprietary ISO 9141-2 protocol at 10400 baud.
