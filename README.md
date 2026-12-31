@@ -115,7 +115,7 @@ uint16_t calculateTd5Key(uint16_t seed) {
 
 ### Live Data PIDs
 
-More detail is in `TD5_PROTOCOL_REFERENCE.md` and `Td5_PID_List.txt`. This table is more recent, so use it where they differ.
+More detail is in [`TD5_PROTOCOL_REFERENCE.md`](TD5_PROTOCOL_REFERENCE.md).
 
 Live data is read with service 0x21. All multi-byte values are big-endian. Offsets count from the first data byte after the `61 [PID]` echo.
 
