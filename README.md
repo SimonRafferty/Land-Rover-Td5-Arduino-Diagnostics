@@ -1,31 +1,104 @@
-# Land Rover Td5 Diagnostics for ESP32
+# Td5-Diagnostic-App
 
-An open-source diagnostic dongle for Land Rover vehicles with the Td5 engine. It plugs into the diagnostic socket, talks to the engine ECU over its K-Line connection, and shows live data and fault codes on a phone, tablet or PC over **WiFi** or **Bluetooth (BLE)**.
+> This project is published in two places with the same contents: [Td5-Diagnostic-App](https://github.com/SimonRafferty/Td5-Diagnostic-App) and [Land-Rover-Td5-Arduino-Diagnostics](https://github.com/SimonRafferty/Land-Rover-Td5-Arduino-Diagnostics). You can use either. Please report problems on the [Td5-Diagnostic-App issues page](https://github.com/SimonRafferty/Td5-Diagnostic-App/issues).
 
-> **The firmware, apps and hardware files are in [Td5-Diagnostic-App](https://github.com/SimonRafferty/Td5-Diagnostic-App).** That repository holds the one definitive copy. This one covers how the dongle works and how to talk to the Td5 ECU.
+An open-source OBD2 scanner for Land Rover Td5 vehicles - live data, fault codes, and the parameters unique to the Td5, at a fraction of the cost of a NanoCom. Compatible with ELM327 apps, with its own built-in web app and an Android app.
 
-## What It Does
+An OBD2 scanner has become an essential part of most vehicle owners' toolkit. However, if you own a Land Rover Td5, your options are limited and expensive.
 
-- Reads and clears Td5 fault codes, with plain-English descriptions
-- Shows live data, including values unique to the Td5 such as cylinder balance, accelerator tracks, and EGR and wastegate positions
-- Calculates turbo boost and fuel economy
-- Hosts its own web app over WiFi, so there is nothing to install
-- Emulates an ELM327 adapter over BLE, for the Td5 Diagnostics Android app and compatible OBD apps
-- Sleeps when the engine is off, so it can be left plugged in
+NanoCom from BlackBox Solutions is the go-to for most people, but it's pricey. If you want to re-map your engine it's good value - but most people just want to read live data and read/clear Diagnostic Trouble Codes (DTCs). On any other vehicle a simple ELM327 scanner and a phone app cost next to nothing; Td5 owners have had to fork out £600+ for a NanoCom. This project is a low-cost alternative - one you can leave in the Land Rover without worrying that it'll get wet, damaged or stolen.
 
-## Using the Dongle
+Along with the matching hardware (a K-Line interface + ESP32-S3), it plugs into the Td5 diagnostic socket and emulates an ELM327 scanner. Unlike generic OBD2 apps, the app here also shows the information unique to the Td5, and reads and clears DTCs - completely free and open source.
 
-**WiFi (iPhone, iPad, Android or PC):** join the open network **`OBDII`**, then browse to **http://11.1.1.1**.
+**From January 2027, Td5-Now Dongles will be available to buy here: [PSI Design Limited](https://psi-design.co.uk/product/td5-now-diagnostic-dongle/)**
 
-**Bluetooth (Android):** install the [Td5 Diagnostics app](https://github.com/SimonRafferty/Td5-Diagnostic-App#installing-the-android-app), tap **Connect** and choose **OBDII**. Your phone keeps its internet connection.
+## Updating your dongle
 
-The dongle serves one connection at a time. Whichever connects first, WiFi or Bluetooth, is used until the dongle restarts.
+**[Click here to update your dongle to the latest firmware](https://simonrafferty.github.io/Td5-Diagnostic-App/flash/)**
 
-**Updating:** use the [web flasher](https://simonrafferty.github.io/Td5-Diagnostic-App/flash/) in Chrome or Edge on a computer, with the dongle connected by USB-C.
+Open the link in **Google Chrome** or **Microsoft Edge** on a computer, plug the dongle into the computer with a USB-C cable, and click **Install** - the page walks you through it in four simple steps. Updating keeps your stored fuel-economy history. (The version your dongle is running is shown at the bottom of the app.)
 
-## Hardware (V3)
+## Connecting to the Dongle
 
-The current board is a single PCB that fits an OBD plug housing. The gerbers, parts list, placement file, schematic and 3D-printable case are in [Hardware V3](https://github.com/SimonRafferty/Td5-Diagnostic-App/tree/main/Hardware%20V3).
+The dongle hosts the whole app itself, so the main way to use it is to open a web page it serves over its own WiFi - there's nothing to install.
+
+### The main way - web page over WiFi (works on everything)
+
+1. Connect your phone, tablet or PC to the open WiFi network **`OBDII`** (no password).
+2. Open a browser and go to **http://11.1.1.1**.
+
+That's it - the app loads straight from the dongle and connects itself. No app to install, no Bluetooth pairing. This works the same on **iPhone, iPad, Android and PC**.
+
+> While you're on the dongle's WiFi your device has no internet, so online fault-code look-ups won't work. On Android you can connect over Bluetooth instead (see below) to keep your internet.
+
+### iPhone and iPad
+
+The WiFi web page above is the **only** way to connect on an iPhone or iPad - just join **`OBDII`** and open **http://11.1.1.1**; Safari handles it perfectly.
+
+### Android - WiFi or the app
+
+On Android you have two options:
+
+- **Web page over WiFi** - exactly as above: join **`OBDII`** and open **http://11.1.1.1**. Nothing to install.
+- **The Android app over Bluetooth** - install the [APK](Td5-Diagnostics-debug.apk) (see *Installing the Android App* below), open it, tap **Connect** and choose **OBDII**. Because this connects over Bluetooth, your phone stays on its normal mobile data, so online DTC look-ups keep working.
+
+> The dongle serves **one connection at a time** - whichever you connect with first (WiFi or Bluetooth) is used for that session, and the other is disabled until the dongle restarts (which it does each time the engine starts).
+
+## Installing the Android App
+
+The app isn't on the Google Play Store yet - I'll upload it there in due course to make installing and updating easy. In the meantime you can "side-load" it directly, which only takes a minute:
+
+1. On your Android phone or tablet, download [**Td5-Diagnostics-debug.apk**](Td5-Diagnostics-debug.apk) from this repository (open the link, then tap the download button).
+2. Open it from your Downloads. Android will warn you it's from an "unknown source" - this is normal for any app installed outside the Play Store.
+3. Follow the prompt to Settings and allow "Install unknown apps" for your browser (or Files app), then go back and tap Install.
+4. Open Td5 Diagnostics, tap **Connect**, and choose **OBDII** from the list.
+
+Because this is a debug build it isn't signed for the Play Store, so that "unknown source" warning is expected and safe to accept. Once the Play Store version is live I'll link to it from here (Google can take a while to approve an app).
+
+## What the App Does
+
+There are four simple tabs - swipe left and right to move between them:
+
+- **Fault Codes** - read and clear DTCs, each with a plain-English description of the Td5 fault and a link to look it up online. Once connected it also shows the vehicle's VIN and current fuel-map name (where the ECU provides them).
+- **Available Data** - every parameter the ECU will give you, including the extras unique to the Td5 - injector balance, accelerator tracks, EGR and wastegate, glow-plug and relay states, sensor voltages, idle-speed error and more - plus calculated values like turbo boost and live fuel economy (instantaneous, a rolling 50-mile average (paused while stationary), and trip fuel used). Tick what you'd like to see and/or graph, and pick your units.
+- **Live Data** - your chosen parameters, updating live.
+- **Graphs** - up to four auto-scaling charts so you can watch how things move (boost, temperatures, injector balance and so on).
+
+### Logging
+
+On the **Available Data** tab there's a single **Log displayed items to CSV** tick box. Tick it and everything you've chosen to display is written to a timestamped CSV file, in your selected units - handy for looking at a fault after a drive, or comparing readings over time.
+
+- **In the Android app**, the file is saved straight to the phone's **Documents** folder as `Td5_Log_<date>_<time>.csv` (open it with the Files app, or copy it off over USB).
+- **In the web page**, tick to start, then use **Download log now** - or simply untick - to save the file to your browser's Downloads.
+
+## Screenshots
+
+| Fault Codes | Available Data |
+|:-----------:|:--------------:|
+| ![Fault Codes screen](DTC.jpg) | ![Available Data screen](Available_Data.jpg) |
+| **Live Data** | **Graphs** |
+| ![Live Data screen](Live_Data.jpg) | ![Graphs screen](Graph.jpg) |
+
+## What's in this Repository
+
+| Item | Contents |
+|--------|----------|
+| `Firmware/` | The ESP32-S3 dongle firmware (Arduino). It turns the K-Line interface into an ELM327 that apps can talk to over **Bluetooth**, and also hosts the web app over **WiFi** (open `OBDII` network, http://11.1.1.1). |
+| `App/` | The Android app project (built with Capacitor) used to produce the APK. |
+| `Hardware V3/` | The complete dongle design: schematic, PCB gerbers, BOM, pick-and-place, and 3D-printable case halves. |
+| [`Td5-Diagnostics-debug.apk`](Td5-Diagnostics-debug.apk) | The ready-to-install Android app. |
+| `flash/` | The web flasher page and the firmware images it installs. |
+| [`TD5_PROTOCOL_REFERENCE.md`](TD5_PROTOCOL_REFERENCE.md) | How to talk to the Td5 ECU: start-up, authentication and PID decoding. |
+
+## The Hardware
+
+The current version is V3: a single board carrying an ESP32-S3-MINI-1-N8 module, an L9637D K-Line transceiver, a 12V to 3.3V switching regulator and a USB-C socket for updates. It connects to the Td5 diagnostic line - OBD pin 7, or pin B18 on the ECU.
+
+The dongle can be left plugged in. It goes to sleep about 5 minutes after the engine stops, and wakes when the engine starts and the alternator begins charging. Switching on the ignition alone doesn't wake it. On USB power alone it also sleeps after about 5 minutes - unplug it and plug it back in to wake it.
+
+Everything needed to build one - schematic, PCB gerbers, BOM, pick-and-place file and 3D-printable case - is in the [Hardware V3](Hardware%20V3) folder.
+
+### Main Parts
 
 | Function | Part |
 |---|---|
@@ -49,106 +122,19 @@ The 12V and USB supplies are separated by diodes.
 | 19, 20 | USB |
 | 0 | BOOT button |
 
-### Vehicle Connections
+## Building From Source
 
-- **OBD port**: pin 7 (K-Line), pins 4 and 5 (ground), pin 16 (+12V)
-- The K-Line is also available at the ECU: pin B18 (pink wire) on the black connector, C0658
+**Firmware:** open `Firmware/Td5_Diagnostic/Td5_Diagnostic.ino` in the Arduino IDE, select the **XIAO_ESP32S3** board and upload. That board setting is right for the V3 hardware too. (With "ESP32S3 Dev Module" you must also set USB CDC On Boot to Enabled, or there is no serial output.) You'll need the *NimBLE-Arduino* library; everything else is built into the ESP32 core. The web app the dongle serves over WiFi is embedded as `webapp_html.h`, already in the repo, so it builds as-is. If you change the app, regenerate that header with `python Firmware/tools/embed_webapp.py` before rebuilding.
 
-### Sleep and Wake
+**Publishing a firmware update** to the web flasher: run `python Firmware/tools/publish_firmware.py`. It stamps a date-based version into `config.h`, re-embeds the app, compiles against the Arduino IDE's sketchbook libraries and copies the four flash images plus `manifest.json` into `flash/`. Commit and push, and the update page serves the new version about a minute later.
 
-The dongle goes to sleep after about 5 minutes with no ECU communication and a battery voltage below 13.0V. It wakes when the engine starts and the alternator raises the voltage above about 13.5V. Switching on the ignition alone does not wake it.
-
-On USB power alone it also sleeps after about 5 minutes, and the WiFi network and COM port disappear. Unplug it and plug it back in to wake it.
-
-## Building the Firmware
-
-1. Download [Td5-Diagnostic-App](https://github.com/SimonRafferty/Td5-Diagnostic-App) and open `Firmware/Td5_Diagnostic/Td5_Diagnostic.ino` in the Arduino IDE.
-2. In Boards Manager, install **esp32 by Espressif Systems**. The current release is built with version 3.0.5.
-3. In Library Manager, install **NimBLE-Arduino**.
-4. Select the **XIAO_ESP32S3** board, leave its other settings at their defaults, and upload. This setting is also correct for the V3 board.
-5. Open the Serial Monitor at **115200 baud**. A healthy start reports the `OBDII` WiFi network and BLE advertising.
-
-If you select "ESP32S3 Dev Module" instead, set USB CDC On Boot to **Enabled**, Flash Size to **8MB** and PSRAM to **Disabled**. With that board's default settings the firmware runs but prints nothing over USB.
-
-Build options are in `config.h`. For bench work, set `ENABLE_DEEP_SLEEP` to 0 to keep the dongle awake.
+**Android app:** the app is `App/www/index.html` plus a small Bluetooth bridge that lets the native APK reach the phone's Bluetooth stack (an Android WebView has no Web Bluetooth). To rebuild the APK, run `npm install` in the `App` folder, then `npm run sync`, and build with Android Studio (or `gradlew assembleDebug`).
 
 ## App Interfaces
 
 - **BLE**: device name `OBDII`, service `FFF0`, notify characteristic `FFF1`, write characteristic `FFF2`
 - **WiFi**: the web app sends ELM327 commands to the dongle as HTTP `POST` requests to `/elm`
-- **Standard OBD data** is available through the usual OBD service 01 requests, and Td5-specific values through service 22. The service 22 list is in [`Td5_Diagnostic_PIDs.csv`](https://github.com/SimonRafferty/Td5-Diagnostic-App/blob/main/Firmware/Td5_Diagnostic/Td5_Diagnostic_PIDs.csv)
-
-## ECU Protocol
-
-### Communication
-- **Baud rate**: 10400, 8N1
-- **Fast init**: 300ms idle, then K-Line LOW for 25ms and HIGH for 25ms
-- **Init frame**: `81 13 F7 81 0C`, expected response `03 C1 57 8F AA`
-- **Start diagnostics**: `02 10 A0 B2`
-- **Checksum**: sum of all bytes, modulo 256
-- **Keep-alive**: service 0x3E every 1.5 seconds
-- **Minimum gap** between an ECU response and the next request: 25ms
-
-### Seed-Key Authentication
-
-The ECU sends a seed and expects a matching key before it will provide data. The algorithm is from [pajacobson/td5keygen](https://github.com/pajacobson/td5keygen):
-
-```cpp
-uint16_t calculateTd5Key(uint16_t seed) {
-  uint16_t tmp = 0;
-  uint8_t count = ((seed >> 0xC & 0x8) | (seed >> 0x5 & 0x4) |
-                   (seed >> 0x3 & 0x2) | (seed & 0x1)) + 1;
-
-  for (uint8_t idx = 0; idx < count; idx++) {
-    uint8_t tap = ((seed >> 1) ^ (seed >> 2) ^ (seed >> 8) ^ (seed >> 9)) & 1;
-    tmp = ((seed >> 1) | (tap << 0xF));
-
-    if ((seed >> 0x3 & 1) && (seed >> 0xD & 1)) {
-      seed = tmp & ~1;  // Clear bit 0
-    } else {
-      seed = tmp | 1;   // Set bit 0
-    }
-  }
-  return seed;
-}
-```
-
-### Live Data PIDs
-
-More detail is in [`TD5_PROTOCOL_REFERENCE.md`](TD5_PROTOCOL_REFERENCE.md).
-
-Live data is read with service 0x21. All multi-byte values are big-endian. Offsets count from the first data byte after the `61 [PID]` echo.
-
-| PID | Contents |
-|---|---|
-| 0x09 | Engine speed, rpm |
-| 0x0D | Vehicle speed, km/h (1 byte) |
-| 0x10 | Battery voltage, mV (offset 0) |
-| 0x1A | Coolant (offset 0), inlet air (offset 4) and fuel (offset 12) temperatures: (raw − 2732) / 10 °C |
-| 0x1B | Accelerator pedal tracks 1, 2 and 3 (offsets 0, 2, 4) and 5V sensor supply (offset 8): raw / 1000 V |
-| 0x1C | Manifold pressure (offset 0): raw / 100 kPa. Air flow (offset 4): scale not confirmed |
-| 0x1D | Fuelling: driver demand (offset 0) and injected quantity (offset 6) |
-| 0x1E | Input switches, see below |
-| 0x21 | Idle speed error, rpm (signed) |
-| 0x23 | Ambient pressure (offset 0): raw / 100 kPa |
-| 0x36 | Relay and output status bits |
-| 0x37 | EGR position: raw / 100 % |
-| 0x38 | Wastegate position: raw / 100 % |
-| 0x40 | Per-cylinder balance, 5 signed values |
-
-Boost pressure is manifold pressure minus ambient pressure.
-
-**Input switches (PID 0x1E):**
-
-| Switch | Byte offset | Bit | Active when |
-|---|---|---|---|
-| Brake pedal | 1 | 7 | 0 |
-| Second brake switch | 0 | 0 | 0 |
-| Clutch pedal | 0 | 1 | 0 |
-| Cruise control master | 0 | 2 | 1 |
-| Cruise set | 0 | 3 | 1 |
-| Cruise resume | 0 | 4 | 1 |
-| A/C request | 1 | 3 | 1 |
+- **Standard OBD data** is available through the usual OBD service 01 requests, and Td5-specific values through service 22. The service 22 list is in [`Td5_Diagnostic_PIDs.csv`](Firmware/Td5_Diagnostic/Td5_Diagnostic_PIDs.csv)
 
 ## Vehicle Compatibility
 
@@ -159,46 +145,11 @@ MSB series (fixed programming) and NNN series (flash programmable) ECUs use the 
 
 ## Troubleshooting
 
-- **No serial output**: check the board selection and USB CDC On Boot, see Building the Firmware.
+- **No serial output**: check the board selection and USB CDC On Boot, see Building From Source.
 - **WiFi network disappears**: the dongle has gone to sleep. Start the engine, or replug the USB cable.
 - **No ECU response**: turn the ignition on, then check the K-Line, ground and 12V connections. The K-Line should sit near 12V when idle.
 - **ECU still in a diagnostic session**: another tool was connected recently. Wait 10 seconds, or turn the ignition off and on.
 - **Authentication failure**: check for electrical noise and poor connections. The algorithm itself should not need changing.
-
-## Technical References
-
-### Primary Research Sources
-- **[EA2EGA/Ekaitza_Itzali](https://github.com/EA2EGA/Ekaitza_Itzali)** - Complete Td5 diagnostic tool implementation
-- **[pajacobson/td5keygen](https://github.com/pajacobson/td5keygen)** - Reverse-engineered seed-key algorithm
-- **[hairyone/TD5Tester](https://github.com/hairyone/TD5Tester)** - Android-based Td5 diagnostic application
-- **[BennehBoy/LRDuinoTD5](https://github.com/BennehBoy/LRDuinoTD5)** - STM32-based multi-gauge system with L9637D
-
-### Hardware Documentation
-- **[ST L9637D Datasheet](https://www.st.com/resource/en/datasheet/l9637.pdf)** - Complete specifications for K-Line transceiver
-- **[L9637D Product Page](https://www.st.com/en/automotive-analog-and-power/l9637.html)** - STMicroelectronics official documentation
-- **[Instructables K-Line Tutorial](https://www.instructables.com/Low-Cost-OBD2-Communications-on-K-line-ISO-9141-2-/)** - Hardware implementation guide
-
-### Protocol References  
-- **[ISO 9141-2 K-Line Implementation](https://m0agx.eu/reading-obd2-data-without-elm327-part-2-k-line.html)** - Detailed K-Line protocol explanation
-- **[Keyword Protocol 2000](https://en.wikipedia.org/wiki/Keyword_Protocol_2000)** - Wikipedia protocol overview
-- **[OBD9141 Arduino Library](https://github.com/iwanders/OBD9141)** - ISO 9141-2 implementation reference
-
-### Community Resources
-- **[Australian Land Rover Owners - Td5 OBD2 Reversing](https://www.aulro.com/afvb/electronic-diagnostic-systems/240456-td5-obd2-reversing.html)** - Community reverse engineering efforts
-- **[Clutch Switch Operation Discussion](https://www.aulro.com/afvb/technical-chatter/31072-clutch-switch-operation-td5.html)** - Technical analysis of clutch switch surge damping function
-- **[LandyZone Td5 Communication Forum](https://www.landyzone.co.uk/land-rover/discovery-2-td5-cant-communicate.366647/)** - Troubleshooting discussions
-- **[Td5 Throttle Pedal Diagnostics](https://www.lrukforums.com/threads/defender-td5-throttle-problems.142192/)** - Driver demand and input switch troubleshooting
-- **[Land Rover Monthly - Throttle Pedal Fix](https://www.landrovermonthly.co.uk/articles/defender-td5-throttle-pedal-fix/)** - Professional repair procedures for driver input issues
-- **[Cruise Control Wiring Guide](https://www.lrukforums.com/threads/wiring-up-td5-cruise-control.104970/)** - Technical details on clutch and brake switch integration
-- **[Digital Kaos Td5 ECU Repair](https://www.digital-kaos.co.uk/forums/showthread.php/802599-Land-Rover-Defender-TD5-ECU-repair/page2)** - Hardware repair insights
-
-### Community Resources
-- **[DiscoTD5.com Resources](https://www.discotd5.com/c-and-python-odds-and-ends/td5-keygen-now-github)** - Community diagnostic tools and resources
-
-### Technical Forums & Development
-- **[ESP32 10400 Baud Issues](https://forum.arduino.cc/t/esp32-10400-baudrate-issue/1141941)** - Arduino forum discussion on non-standard baud rates
-- **[STMicroelectronics L9637D Community](https://community.st.com/t5/autodevkit-ecosystem/l9637d-k-line-transceiver-lo-pin-functionality/td-p/638515)** - L9637D implementation discussions
-- **[K-Line Reader Projects](https://github.com/muki01/OBD2_K-line_Reader)** - Additional K-Line implementation examples
 
 ## Safety and Disclaimer
 
@@ -214,4 +165,4 @@ Released under the MIT License, see `LICENSE`.
 
 Issues and pull requests are welcome. When reporting a problem, please include the serial log, your ECU part number and details of your hardware.
 
-**Acknowledgments**: this project builds on community reverse-engineering work, including the projects and forum discussions listed above.
+**Acknowledgments**: this project builds on community reverse-engineering work, including the projects and forum discussions listed in the protocol reference.

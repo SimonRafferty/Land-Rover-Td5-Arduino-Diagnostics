@@ -1,0 +1,1295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12457e">
+<title>Td5 Diagnostics</title>
+<style>
+  /* ---- Theme: blue / white / grey, professional ------------------------- */
+  :root{
+    --blue:#12457e; --blue-2:#1e6fc4; --blue-tint:#e8f1fb;
+    --grey-bg:#eef1f4; --card:#ffffff; --line:#d3dae1;
+    --ink:#20303f; --ink-2:#5c6b78; --ink-3:#8a97a3;
+    --ok:#2e7d32; --warn:#b26a00; --bad:#c62828;
+    --radius:10px; --shadow:0 1px 3px rgba(20,40,70,.10),0 1px 2px rgba(20,40,70,.06);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    font-family:"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background:var(--grey-bg); color:var(--ink); font-size:15px; line-height:1.4;
+    -webkit-text-size-adjust:100%;
+  }
+  /* ---- Top bar ---------------------------------------------------------- */
+  header{
+    background:var(--blue); color:#fff; padding:10px 14px;
+    display:flex; align-items:center; gap:12px; position:sticky; top:0; z-index:20;
+    padding-top:calc(10px + env(safe-area-inset-top));
+  }
+  header .title{font-weight:600; font-size:17px; letter-spacing:.2px}
+  header .spacer{flex:1}
+  .status{display:flex; align-items:center; gap:8px; font-size:13px; color:#cfe0f2}
+  .dot{width:10px; height:10px; border-radius:50%; background:#8a97a3; flex:none}
+  .dot.on{background:#66d18a} .dot.busy{background:#ffcc55} .dot.off{background:#e88}
+  button{
+    font:inherit; cursor:pointer; border:0; border-radius:8px; padding:8px 14px;
+    background:var(--blue-2); color:#fff; font-weight:600;
+  }
+  button.ghost{background:rgba(255,255,255,.14); color:#fff}
+  button.secondary{background:#fff; color:var(--blue); border:1px solid var(--line)}
+  button.danger{background:var(--bad)}
+  button:disabled{opacity:.5; cursor:not-allowed}
+  button:active{transform:translateY(1px)}
+  /* ---- Tabs ------------------------------------------------------------- */
+  nav{
+    display:flex; background:var(--card); border-bottom:1px solid var(--line);
+    position:sticky; top:52px; z-index:15; overflow-x:auto;
+  }
+  nav button{
+    background:none; color:var(--ink-2); border-radius:0; padding:12px 16px;
+    font-weight:600; border-bottom:3px solid transparent; white-space:nowrap; flex:1;
+  }
+  nav button.active{color:var(--blue); border-bottom-color:var(--blue)}
+  main{padding:14px; max-width:900px; margin:0 auto}
+  .tab{display:none} .tab.active{display:block}
+  .card{
+    background:var(--card); border:1px solid var(--line); border-radius:var(--radius);
+    box-shadow:var(--shadow); padding:14px; margin-bottom:12px;
+  }
+  h2{font-size:15px; margin:0 0 10px; color:var(--ink); font-weight:600}
+  .muted{color:var(--ink-2)} .small{font-size:12px}
+  .hint{color:var(--ink-3); font-size:13px}
+  /* ---- Available data list --------------------------------------------- */
+  .avail-row{
+    display:flex; align-items:center; gap:10px; padding:9px 4px;
+    border-bottom:1px solid var(--line);
+  }
+  .avail-row:last-child{border-bottom:0}
+  .avail-row.off{opacity:.4}
+  .avail-name{flex:1; min-width:0}
+  .avail-name .n{font-weight:600}
+  .avail-name .pid{color:var(--ink-3); font-size:12px; margin-left:6px}
+  .chk{display:flex; flex-direction:column; align-items:center; font-size:11px; color:var(--ink-2); gap:2px; width:52px; flex:none}
+  .chk input{width:18px; height:18px; accent-color:var(--blue-2)}
+  .units{display:flex; gap:6px; font-size:11px; color:var(--ink-2); width:120px; flex:none; justify-content:flex-end}
+  .units label{display:flex; align-items:center; gap:3px; white-space:nowrap}
+  .units input{accent-color:var(--blue-2)}
+  .units .static{color:var(--ink-3)}
+  /* ---- Live data ------------------------------------------------------- */
+  .live-grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px}
+  .live-cell{background:var(--blue-tint); border:1px solid #d5e6f7; border-radius:var(--radius); padding:12px}
+  .live-cell .lbl{font-size:12px; color:var(--ink-2); margin-bottom:4px}
+  .live-cell .lbl .pid{color:var(--ink-3); font-size:11px; margin-left:6px; font-weight:400}
+  .live-cell .val{font-size:26px; font-weight:600; color:var(--blue); line-height:1.1}
+  .live-cell .unit{font-size:13px; color:var(--ink-2); margin-left:4px; font-weight:400}
+  .flags{display:flex; flex-wrap:wrap; gap:6px; margin-top:4px}
+  .flag{font-size:11px; padding:2px 7px; border-radius:10px; background:#dfe6ec; color:var(--ink-2)}
+  .flag.on{background:var(--blue-2); color:#fff}
+  /* ---- Charts ---------------------------------------------------------- */
+  .chart-card{padding:8px 10px 10px}
+  .chart-head{display:flex; justify-content:space-between; align-items:baseline; margin:2px 2px 4px}
+  .chart-head .t{font-weight:600; font-size:13px}
+  .chart-head .v{font-weight:600; color:var(--blue)}
+  canvas{width:100%; height:150px; display:block}
+  /* ---- Fault codes ----------------------------------------------------- */
+  .mil{display:flex; align-items:center; gap:10px; margin-bottom:10px}
+  .badge{padding:3px 10px; border-radius:12px; font-size:13px; font-weight:600}
+  .badge.ok{background:#e3f4e5; color:var(--ok)} .badge.bad{background:#fde5e5; color:var(--bad)}
+  .dtc{display:flex; align-items:center; gap:12px; padding:10px 4px; border-bottom:1px solid var(--line)}
+  .dtc:last-child{border-bottom:0}
+  .dtc .code{font-weight:700; color:var(--blue); font-family:"Consolas",monospace; width:64px; flex:none}
+  .dtc .desc{flex:1; min-width:0}
+  .dtc a{color:var(--blue-2); font-size:13px; text-decoration:none; white-space:nowrap}
+  .dtc a:hover{text-decoration:underline}
+  .fwver{text-align:center; color:var(--ink-3); font-size:11px; padding:6px 0 14px}
+  .row-actions{display:flex; gap:10px; flex-wrap:wrap; margin-top:12px}
+  /* ---- Toast ----------------------------------------------------------- */
+  #toast{
+    position:fixed; left:50%; bottom:24px; transform:translateX(-50%);
+    background:var(--ink); color:#fff; padding:10px 16px; border-radius:8px;
+    font-size:14px; box-shadow:var(--shadow); opacity:0; pointer-events:none;
+    transition:opacity .2s; z-index:50; max-width:90%;
+  }
+  #toast.show{opacity:.95}
+  .empty{color:var(--ink-3); text-align:center; padding:26px 10px}
+</style>
+</head>
+<body>
+<header>
+  <span class="title">Td5 Diagnostics</span>
+  <span class="spacer"></span>
+  <span class="status"><span id="ecuDot" class="dot off"></span><span id="ecuText">Td5</span></span>
+  <span class="status"><span id="dot" class="dot off"></span><span id="statusText">Disconnected</span></span>
+  <button id="connectBtn">Connect</button>
+</header>
+
+<nav>
+  <button data-tab="faults" class="active">Fault Codes</button>
+  <button data-tab="avail">Available Data</button>
+  <button data-tab="live">Live Data</button>
+  <button data-tab="graphs">Graphs</button>
+</nav>
+
+<main>
+  <!-- FAULT CODES ------------------------------------------------------- -->
+  <section id="tab-faults" class="tab active">
+    <div class="card" id="ecuInfoCard" style="display:none">
+      <h2>Vehicle</h2>
+      <div class="small"><b>VIN:</b> <span id="ecuVin">—</span></div>
+      <div class="small"><b>Map:</b> <span id="ecuMap">—</span> &nbsp;·&nbsp;
+        <b>Fuel:</b> <span id="ecuFuel">—</span> &nbsp;·&nbsp;
+        <b>Homolog:</b> <span id="ecuHom">—</span></div>
+    </div>
+    <div class="card">
+      <div class="mil">
+        <span class="muted">Malfunction indicator (MIL):</span>
+        <span id="milBadge" class="badge ok">Unknown</span>
+        <span id="dtcCount" class="muted small"></span>
+      </div>
+      <div class="row-actions">
+        <button id="readDtcBtn" class="secondary">Read Codes</button>
+        <button id="clearDtcBtn" class="danger">Clear Codes</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Stored fault codes <span class="muted small">(Lucas X-Y)</span></h2>
+      <div id="dtcList"><div class="empty">Not read yet. Connect and tap "Read Codes".</div></div>
+    </div>
+  </section>
+
+  <!-- AVAILABLE DATA ---------------------------------------------------- -->
+  <section id="tab-avail" class="tab">
+    <div class="card">
+      <h2>Available data</h2>
+      <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:2px 0 6px">
+        <label style="display:flex; align-items:center; gap:8px; font-weight:600">
+          <input type="checkbox" id="logChk" style="width:18px; height:18px; accent-color:var(--blue-2)">
+          Log displayed items to CSV
+        </label>
+        <button id="dlLogBtn" class="secondary" style="padding:6px 12px">Download log now</button>
+      </div>
+      <p class="hint" id="logHint">Logs the items you've ticked for <b>Display</b>, one timestamped row per
+        sweep, in your selected units. In the app it streams to the phone's <b>Documents</b> folder as
+        <code>Td5_Log_&lt;date&gt;_&lt;time&gt;.csv</code>; in a browser it downloads on stop or via
+        <b>Download log now</b>. Untick to stop.</p>
+      <p class="hint">Tick <b>Display</b> to show a value on the Live Data tab, <b>Graph</b> to chart it
+      (up to 4). Choose units per item. Selections are remembered.</p>
+      <div id="availList"></div>
+    </div>
+  </section>
+
+  <!-- LIVE DATA --------------------------------------------------------- -->
+  <section id="tab-live" class="tab">
+    <div class="card">
+      <h2>Live data</h2>
+      <div id="liveGrid" class="live-grid"></div>
+      <div id="liveEmpty" class="empty">No items selected. Choose some on the Available Data tab.</div>
+    </div>
+  </section>
+
+  <!-- GRAPHS ------------------------------------------------------------ -->
+  <section id="tab-graphs" class="tab">
+    <div id="graphWrap"></div>
+    <div id="graphEmpty" class="empty">No items graphed. Tick up to 4 "Graph" boxes on the Available Data tab.</div>
+  </section>
+</main>
+<div id="fwVer" class="fwver"></div>
+
+<div id="toast"></div>
+
+<!-- Native BLE bridge: present only in the packaged app (Capacitor). In a plain
+     browser this bundle loads a web-platform Capacitor whose isNativePlatform()
+     is false, so the app transparently falls back to Web Bluetooth. -->
+<script src="ble-shim.js"></script>
+<script>
+"use strict";
+/* =======================================================================
+   Td5 Diagnostics PWA - Web Bluetooth client for the Td5 ELM327 dongle.
+
+   Talks the dongle's own ELM dialect (service FFF0 / notify FFF1 / write FFF2,
+   device "OBDII"). Deliberately polls ONE PID at a time and waits for each
+   reply - the mode the dongle handles perfectly - so it never triggers the
+   multi-frame path that trips generic apps. Firmware is untouched.
+   ===================================================================== */
+
+/* ---- BLE UUIDs ------------------------------------------------------- */
+const SVC = 0xFFF0, CH_NOTIFY = 0xFFF1, CH_WRITE = 0xFFF2;              // Web Bluetooth (16-bit)
+const SVC128   ='0000fff0-0000-1000-8000-00805f9b34fb',                 // native plugin (128-bit)
+      NOTIFY128='0000fff1-0000-1000-8000-00805f9b34fb',
+      WRITE128 ='0000fff2-0000-1000-8000-00805f9b34fb';
+
+/* ---- Unit conversions ------------------------------------------------ */
+const C2F   = v => v*9/5 + 32;
+const KMH2M = v => v*0.621371;
+const KPA2P = v => v*0.145038;
+const BAR2P = v => v*14.5038;
+
+/* A metric/imperial pair for the values that have both; `uk` = the item's
+   default selection under the UK-mix scheme. Items without `alt` show a
+   single fixed unit and no radio. */
+const U = {
+  rpm:   {native:'rpm'},
+  kmh:   {native:'km/h', alt:'mph',  conv:KMH2M, uk:'imperial'},
+  degC:  {native:'°C', alt:'°F', conv:C2F, uk:'metric'},
+  kpa:   {native:'kPa',  alt:'psi',  conv:KPA2P, uk:'imperial'},
+  bar:   {native:'bar',  alt:'psi',  conv:BAR2P, uk:'imperial'},
+  pct:   {native:'%'}, gps:{native:'g/s'}, volt:{native:'V'},
+  sec:   {native:'s'}, mg:{native:'mg'}, gear:{native:''}, bits:{native:''}, raw:{native:''},
+  apairs:{native:''}, trim:{native:''},
+  mpg:   {native:'mpg'}, l100:{native:'L/100km'}, litre:{native:'L'}
+};
+
+/* Bit-flag labels for the U.bits render. MUST be defined BEFORE the PID
+   catalogue: an mkc() entry passes RELAY_FLAGS at array-init time, and `const`
+   is not hoisted (referencing it earlier throws and kills the whole script). */
+const STATUS_FLAGS = ['Brake','Clutch','Cruise Master','Cruise Set','Cruise Resume','A/C','Transfer Hi']; // F00D bit0..6
+const RELAY_FLAGS = ['Main Relay','Fuel Pump','Glow Light','Glow Relay','MIL','Rad Fan','A/C Clutch','Ignition','Security']; // F01A bit0..8
+
+/* ---- PID catalogue --------------------------------------------------- *
+   d = array of data bytes (the bytes after the "41 XX" / "62 F0 XX" prefix).
+   range/bit locate a standard PID in the 0100/0120/0140 support bitmask.  */
+const PIDS = [
+  // Grouped to match values.md (no UI headers, just grouped order).
+  // key, name, cmd, prefix, bytes, decode, unit, dec, graph[, range,bit]
+  // --- Engine ---
+  mk('rpm',   'Engine RPM',         '010C', '410C', 2, d=>(d[0]*256+d[1])/4,        U.rpm,  0, true,  0x00, 0x0C),
+  mk('speed', 'Vehicle Speed',      '010D', '410D', 1, d=>d[0],                     U.kmh,  0, true,  0x00, 0x0D),
+  mk('load',  'Engine Load',        '0104', '4104', 1, d=>d[0]*100/255,            U.pct,  1, true,  0x00, 0x04),
+  mkc('idle', 'Idle Speed Error', '22F018','62F018',2,d=>((d[0]<<8|d[1])<<16>>16),U.rpm,0,true),
+  mk('run',   'Run Time',           '011F', '411F', 2, d=>d[0]*256+d[1],            U.sec,  0, true,  0x00, 0x1F),
+  // --- Fuelling ---
+  mkc('dem',  'Driver Demand',  '22F00C','62F00C', 2, d=>(d[0]*256+d[1])/10,    U.pct,  1, true),
+  mk('thr',   'Throttle / Demand',  '0111', '4111', 1, d=>d[0]*100/255,            U.pct,  1, true,  0x00, 0x11),
+  mkc('inj',  'Injection Qty',  '22F001','62F001', 2, d=>(d[0]*256+d[1])/100,   U.mg,   1, true),
+  mkc('trq',  'Torque Limit',   '22F005','62F005', 2, d=>(d[0]*256+d[1])/100,   U.mg,   1, true),
+  mkc('smk',  'Smoke Limit',    '22F006','62F006', 2, d=>(d[0]*256+d[1])/100,   U.mg,   1, true),
+  // --- Fuel economy ---
+  mkc('impg', 'Instant MPG',       '22F026','62F026',2,d=>(d[0]*256+d[1])/10, U.mpg,  1, true),
+  mkc('ampg', 'Avg MPG (50 mi)',   '22F025','62F025',2,d=>(d[0]*256+d[1])/10, U.mpg,  1, true),
+  mkc('al100','Avg L/100km (50 mi)','22F027','62F027',2,d=>(d[0]*256+d[1])/10,U.l100, 1, true),
+  mkc('trip', 'Trip Fuel Used',    '22F028','62F028',2,d=>(d[0]*256+d[1])/100,U.litre,2, true),
+  // --- Air & pressure ---
+  mk('map',   'Intake MAP',         '010B', '410B', 1, d=>d[0],                     U.kpa,  0, true,  0x00, 0x0B),
+  mkc('mapd', 'MAP Direct',       '22F01F','62F01F',2,d=>(d[0]*256+d[1])/100, U.kpa, 0, true),
+  mk('baro',  'Barometric Pressure','0133', '4133', 1, d=>d[0],                     U.kpa,  0, true,  0x20, 0x33),
+  mkc('apd',  'Ambient Direct',    '22F02A','62F02A',2,d=>(d[0]*256+d[1])/100, U.kpa, 1, true),
+  mkc('boost','Boost',          '22F002','62F002', 2, d=>((d[0]*256+d[1])/1000)-1, U.bar,2, true),
+  mk('maf',   'Mass Air Flow',      '0110', '4110', 2, d=>(d[0]*256+d[1])/100,      U.gps,  1, true,  0x00, 0x10),
+  mkc('tmaf', 'MAF Air Mass',   '22F004','62F004', 2, d=>(d[0]*256+d[1])/100,   U.gps,  1, true),
+  // --- Temperatures ---
+  mk('coolant','Coolant Temp',      '0105', '4105', 1, d=>d[0]-40,                  U.degC, 0, true,  0x00, 0x05),
+  mk('iat',   'Intake Air Temp',    '010F', '410F', 1, d=>d[0]-40,                  U.degC, 0, true,  0x00, 0x0F),
+  mkc('fuelt','Fuel Temp',      '22F003','62F003', 1, d=>d[0]-40,               U.degC, 0, true),
+  // --- Sensor voltages ---
+  mkc('csv',  'Coolant Sensor V', '22F01B','62F01B',2,d=>(d[0]*256+d[1])/1000,U.volt,2,false),
+  mkc('iatv', 'Inlet Air Sensor V','22F01C','62F01C',2,d=>(d[0]*256+d[1])/1000,U.volt,2,false),
+  mkc('ftv',  'Fuel Sensor V',    '22F01D','62F01D',2,d=>(d[0]*256+d[1])/1000,U.volt,2,false),
+  mkc('mafv', 'MAF Sensor V',     '22F01E','62F01E',2,d=>(d[0]*256+d[1])/1000,U.volt,2,false),
+  // --- Accelerator ---
+  mkc('at1',  'Accel Track 1',  '22F00A','62F00A', 2, d=>(d[0]*256+d[1])/1000,  U.volt, 2, true),
+  mkc('at2',  'Accel Track 2',  '22F00B','62F00B', 2, d=>(d[0]*256+d[1])/1000,  U.volt, 2, true),
+  mkc('at3',  'Accel Track 3',  '22F00E','62F00E', 2, d=>(d[0]*256+d[1])/1000,  U.volt, 2, true),
+  mkc('vref', 'Accel Supply (5V)','22F010','62F010', 2, d=>(d[0]*256+d[1])/1000,U.volt, 2, true),
+  mkc('ptk',  'Pedal Tracks',      '22F02B','62F02B',1,d=>d[0],                U.gear,0, false),
+  // --- Actuators ---
+  mkc('egr',  'EGR Position',   '22F007','62F007', 2, d=>(d[0]*256+d[1])/10,    U.pct,  1, true),
+  mkc('egri', 'EGR Inlet Throttle','22F019','62F019',2,d=>(d[0]*256+d[1])/100, U.pct, 1, true),
+  mkc('wg',   'Wastegate Pos',  '22F008','62F008', 2, d=>(d[0]*256+d[1])/10,    U.pct,  1, true),
+  // --- Injectors ---
+  mkc('inj1', 'Injector 1 Fuelling','22F013','62F013',2,d=>((d[0]<<8|d[1])<<16>>16),U.trim,0,true),
+  mkc('inj2', 'Injector 2 Fuelling','22F014','62F014',2,d=>((d[0]<<8|d[1])<<16>>16),U.trim,0,true),
+  mkc('inj3', 'Injector 3 Fuelling','22F015','62F015',2,d=>((d[0]<<8|d[1])<<16>>16),U.trim,0,true),
+  mkc('inj4', 'Injector 4 Fuelling','22F016','62F016',2,d=>((d[0]<<8|d[1])<<16>>16),U.trim,0,true),
+  mkc('inj5', 'Injector 5 Fuelling','22F017','62F017',2,d=>((d[0]<<8|d[1])<<16>>16),U.trim,0,true),
+  // --- Switches & inputs ---
+  mkc('stat', 'Input Switches', '22F00D','62F00D', 1, d=>d[0],                  U.bits, 0, false),
+  mkc('gbn',  'Gearbox Neutral',   '22F02C','62F02C',1,d=>d[0],                U.bits,0, false,['Neutral']),
+  // --- Relay / output drives ---
+  mkc('outs', 'Output/Relay Status','22F01A','62F01A',2,d=>(d[0]*256+d[1]),   U.bits,0,false,RELAY_FLAGS),
+  // --- Electrical ---
+  mk('volt',  'Module Voltage',     '0142', '4142', 2, d=>(d[0]*256+d[1])/1000,     U.volt, 1, true,  0x40, 0x42),
+  mkc('bvd',  'Battery Direct',    '22F029','62F029',2,d=>(d[0]*256+d[1])/1000,U.volt,2, true),
+  // --- Driveline ---
+  // Hidden for now: the Td5 engine ECU doesn't report selected gear (the XYZ switch feeds the
+  // auto/EAT ECU, not the engine ECU we talk to). Code kept (gearLabel/fmt/fillDemo gear) so it
+  // can be re-enabled instantly if a real gear source is wired up. Uncomment to restore.
+  // mkc('gear', 'Selected Gear',  '22F009','62F009', 1, d=>d[0],                  U.gear, 0, true)
+];
+function mk(key,name,cmd,prefix,bytes,decode,unit,dec,graph,range,bit){
+  return {key,name,cmd,prefix,bytes,decode,unit,dec,graph,std:true,range,bit,
+          avail:true, display:false, graphOn:false, unitSel:unit.uk||'metric',
+          value:null, samples:[]};
+}
+function mkc(key,name,cmd,prefix,bytes,decode,unit,dec,graph,flags){
+  return {key,name,cmd,prefix,bytes,decode,unit,dec,graph,std:false,flags:flags||null,
+          avail:true, display:false, graphOn:false, unitSel:unit.uk||'metric',
+          value:null, samples:[]};
+}
+// STATUS_FLAGS / RELAY_FLAGS are declared above (before the PID catalogue),
+// because an mkc() entry references RELAY_FLAGS at array-initialisation time.
+
+/* ---- Td5 fault table (full, generated from td5_dtc_table.h): [X, Y, desc, pcode] */
+const TD5_DTC_TABLE = [
+  [1,1,"EGR inlet throttle diagnostics (L)","P0403"],
+  [1,2,"Turbo wastegate diagnostics (L)","P0243"],
+  [1,3,"EGR vacuum diagnostics (L)","P0409"],
+  [1,4,"Temperature gauge diagnostics (L)",""],
+  [1,5,"Driver demand problem 1 (L)","P0121"],
+  [1,6,"Driver demand problem 2 (L)","P0221"],
+  [1,7,"Air flow (MAF) circuit (L)","P0100"],
+  [1,8,"Manifold pressure (MAP) circuit (L)","P0105"],
+  [2,1,"Inlet air temp circuit (L)","P0110"],
+  [2,2,"Fuel temp circuit (L)","P0180"],
+  [2,3,"Coolant temp circuit (L)","P0115"],
+  [2,4,"Battery volts (L)","P0560"],
+  [2,5,"Reference voltage (L)","P0641"],
+  [2,6,"Ambient air temp circuit (L)","P0070"],
+  [2,7,"Driver demand supply problem (L)","P0641"],
+  [2,8,"Ambient pressure circuit (L)","P2227"],
+  [3,1,"EGR inlet throttle diagnostics (L)","P0403"],
+  [3,2,"Turbo wastegate diagnostics (L)","P0243"],
+  [3,3,"EGR vacuum diagnostics (L)","P0409"],
+  [3,4,"Temperature gauge diagnostics (L)",""],
+  [3,5,"Driver demand problem 1 (L)","P0121"],
+  [3,6,"Driver demand problem 2 (L)","P0221"],
+  [3,7,"Air flow (MAF) circuit (L)","P0100"],
+  [3,8,"Manifold pressure (MAP) circuit (L)","P0105"],
+  [4,1,"Inlet air temp circuit (L)","P0110"],
+  [4,2,"Fuel temp circuit (L)","P0180"],
+  [4,3,"Coolant temp circuit (L)","P0115"],
+  [4,4,"Battery volts (L)","P0560"],
+  [4,5,"Reference voltage (L)","P0641"],
+  [4,6,"Ambient air temp circuit (L)","P0070"],
+  [4,7,"Driver demand supply problem (L)","P0641"],
+  [4,8,"Ambient pressure circuit (L)","P2227"],
+  [5,1,"EGR inlet throttle diagnostics (C)","P0403"],
+  [5,2,"Turbo wastegate diagnostics (C)","P0243"],
+  [5,3,"EGR vacuum diagnostics (C)","P0409"],
+  [5,4,"Temperature gauge diagnostics (C)",""],
+  [5,5,"Driver demand problem 1 (C)","P0121"],
+  [5,6,"Driver demand problem 2 (C)","P0221"],
+  [5,7,"Air flow (MAF) circuit (C)","P0100"],
+  [5,8,"Manifold pressure (MAP) circuit (C)","P0105"],
+  [6,1,"Inlet air temp circuit (C)","P0110"],
+  [6,2,"Fuel temp circuit (C)","P0180"],
+  [6,3,"Coolant temp circuit (C)","P0115"],
+  [6,4,"Battery voltage problem (C)","P0560"],
+  [6,5,"Reference voltage (C)","P0641"],
+  [6,7,"Driver demand supply problem (C)","P0641"],
+  [6,8,"Ambient pressure circuit (C)","P2227"],
+  [7,1,"Cruise lamp drive over-temp (L)",""],
+  [7,2,"Fuel-used output drive over-temp (L)",""],
+  [7,3,"Radiator fan drive over-temp (L)","P0480"],
+  [7,4,"Active engine mounting over-temp (L)",""],
+  [7,5,"Turbo wastegate short circuit (L)","P0245"],
+  [7,6,"EGR inlet throttle short circuit (L)","P0405"],
+  [7,7,"EGR vacuum modulator short circuit (L)","P0409"],
+  [7,8,"Temperature gauge short circuit (L)",""],
+  [8,1,"A/C fan drive over-temp (L)",""],
+  [8,2,"Fuel pump drive over-temp (L)","P0230"],
+  [8,3,"Tacho drive over-temp (L)",""],
+  [8,4,"Gearbox/ABS drive over-temp (L)",""],
+  [8,5,"A/C clutch over-temp (L)",""],
+  [8,6,"MIL lamp drive over-temp (L)",""],
+  [8,7,"Glow plug relay drive over-temp (L)","P0380"],
+  [8,8,"Glow plug lamp drive over-temp (L)","P0380"],
+  [9,1,"Fuel-used output drive open load (L)",""],
+  [9,2,"Cruise lamp drive open load (L)",""],
+  [9,3,"Radiator fan drive open load (L)","P0480"],
+  [9,4,"Active engine mounting open load (L)",""],
+  [9,5,"Turbo wastegate open load (L)","P0244"],
+  [9,6,"EGR inlet throttle open load (L)","P0404"],
+  [9,7,"EGR vacuum modulator open load (L)","P0409"],
+  [9,8,"Temperature gauge open load (L)",""],
+  [10,1,"A/C fan drive open load (L)",""],
+  [10,2,"Fuel pump drive open load (L)","P0230"],
+  [10,3,"Tachometer open load (L)",""],
+  [10,4,"Gearbox/ABS drive open load (L)",""],
+  [10,5,"A/C clutch open load (L)",""],
+  [10,6,"MIL lamp drive open load (L)",""],
+  [10,7,"Glow plug lamp drive open load (L)","P0380"],
+  [10,8,"Glow plug relay drive open load (L)","P0380"],
+  [11,1,"Cruise lamp drive over-temp (C)",""],
+  [11,2,"Fuel-used output drive over-temp (C)",""],
+  [11,3,"Radiator fan drive over-temp (C)","P0480"],
+  [11,4,"Active engine mounting over-temp (C)",""],
+  [11,5,"Turbo wastegate short circuit (C)","P0245"],
+  [11,6,"EGR inlet throttle short circuit (C)","P0405"],
+  [11,7,"EGR vacuum modulator short circuit (C)","P0409"],
+  [11,8,"Temperature gauge short circuit (C)",""],
+  [12,1,"A/C fan drive open load (C)",""],
+  [12,2,"Fuel pump drive open load (C)","P0230"],
+  [12,3,"Tachometer open load (C)",""],
+  [12,4,"Gearbox/ABS drive open load (C)",""],
+  [12,5,"A/C clutch open load (C)",""],
+  [12,6,"MIL lamp drive open load (C)",""],
+  [12,7,"Glow plug relay drive open load (C)","P0380"],
+  [12,8,"Glow plug relay drive open load (C)","P0380"],
+  [13,1,"Cruise lamp drive over-temp (C)",""],
+  [13,2,"Fuel-used output drive over-temp (C)",""],
+  [13,3,"Radiator fan drive over-temp (C)","P0480"],
+  [13,4,"Active engine mounting over-temp (C)",""],
+  [13,5,"Turbo wastegate short circuit (C)","P0245"],
+  [13,6,"EGR inlet throttle short circuit (C)","P0405"],
+  [13,7,"EGR vacuum modulator short circuit (C)","P0409"],
+  [13,8,"Temperature gauge short circuit (C)",""],
+  [14,1,"A/C fan drive open load (C)",""],
+  [14,2,"Fuel pump drive open load (C)","P0230"],
+  [14,3,"Tachometer open load (C)",""],
+  [14,4,"Gearbox/ABS drive open load (C)",""],
+  [14,5,"A/C clutch open load (C)",""],
+  [14,6,"MIL lamp drive open load (C)",""],
+  [14,7,"Glow plug relay drive open load (C)","P0380"],
+  [14,8,"Glow plug relay drive open load (C)","P0380"],
+  [15,2,"High speed crank (L)","P0335"],
+  [16,2,"High speed crank (L)","P0335"],
+  [17,2,"High speed crank (C)","P0335"],
+  [19,2,"CAN Rx/Tx error (L)","U0001"],
+  [19,3,"CAN Tx/Rx error (L)","U0001"],
+  [19,6,"Noisy crank signal detected (L)","P0335"],
+  [19,8,"CAN reset failure (L)","U0001"],
+  [20,1,"Turbocharger under-boosting (L)","P0299"],
+  [20,2,"Turbocharger over-boosting (L)","P0234"],
+  [20,4,"EGR valve stuck open (L)","P0402"],
+  [20,5,"EGR valve stuck closed (L)","P0401"],
+  [21,4,"Driver demand 1 out of range (L)","P0121"],
+  [21,5,"Driver demand 2 out of range (L)","P0221"],
+  [21,6,"Driver demand problem detected (L)","P0120"],
+  [21,7,"Driver demand inconsistencies (L)","P2135"],
+  [21,8,"Injector trim data corrupted (L)","P1633"],
+  [22,1,"Road speed missing (L)","P0500"],
+  [22,3,"Accel outside cruise bounds (L)",""],
+  [22,7,"Cruise resume switch stuck closed (L)",""],
+  [22,8,"Cruise set switch stuck closed (L)",""],
+  [23,1,"Excessive CAN bus-off (C)","U0001"],
+  [23,2,"CAN Rx/Tx error (C)","U0001"],
+  [23,3,"CAN Tx/Rx error (C)","U0001"],
+  [23,4,"Cannot detect remote CAN mode (C)","U0001"],
+  [23,5,"Under-boost occurred this trip (C)","P0299"],
+  [23,6,"Noisy crank signal detected (C)","P0335"],
+  [24,1,"Turbocharger under-boosting (C)","P0299"],
+  [24,2,"Turbocharger over-boosting (C)","P0234"],
+  [24,3,"Over-boost occurred this trip (C)","P0234"],
+  [24,4,"EGR valve stuck open (C)","P0402"],
+  [24,5,"EGR valve stuck closed (C)","P0401"],
+  [24,7,"Auto gearbox problem detected (C)","P0700"],
+  [25,4,"Driver demand 1 out of range (L)","P0121"],
+  [25,5,"Driver demand 2 out of range (L)","P0221"],
+  [25,6,"Driver demand problem detected (C)","P0120"],
+  [25,7,"Driver demand inconsistencies (C)","P2135"],
+  [25,8,"Injector trim data corrupted (C)","P1633"],
+  [26,1,"Road speed missing (C)","P0500"],
+  [26,2,"Cruise control system problem (C)",""],
+  [26,3,"Accel outside cruise bounds (C)",""],
+  [26,7,"Cruise resume switch stuck closed (C)",""],
+  [26,8,"Cruise set switch stuck closed (C)",""],
+  [27,1,"Injector 1 peak charge long (L)","P0201"],
+  [27,2,"Injector 2 peak charge long (L)","P0202"],
+  [27,3,"Injector 3 peak charge long (L)","P0203"],
+  [27,4,"Injector 4 peak charge long (L)","P0204"],
+  [27,5,"Injector 5 peak charge long (L)","P0205"],
+  [27,6,"Injector 6 peak charge long (L)","P0206"],
+  [27,7,"Topside switch failed post-injection (L)",""],
+  [28,1,"Injector 1 peak charge short (L)","P0201"],
+  [28,2,"Injector 2 peak charge short (L)","P0202"],
+  [28,3,"Injector 3 peak charge short (L)","P0203"],
+  [28,4,"Injector 4 peak charge short (L)","P0204"],
+  [28,5,"Injector 5 peak charge short (L)","P0205"],
+  [28,6,"Injector 6 peak charge short (L)","P0206"],
+  [28,7,"Topside switch failed pre-injection (L)",""],
+  [29,1,"Injector 1 peak charge long (C)","P0201"],
+  [29,2,"Injector 2 peak charge long (C)","P0202"],
+  [29,3,"Injector 3 peak charge long (C)","P0203"],
+  [29,4,"Injector 4 peak charge long (C)","P0204"],
+  [29,5,"Injector 5 peak charge long (C)","P0205"],
+  [29,6,"Injector 6 peak charge long (C)","P0206"],
+  [29,7,"Topside switch failed post-injection (C)",""],
+  [30,1,"Injector 1 peak charge short (C)","P0201"],
+  [30,2,"Injector 2 peak charge short (C)","P0202"],
+  [30,3,"Injector 3 peak charge short (C)","P0203"],
+  [30,4,"Injector 4 peak charge short (C)","P0204"],
+  [30,5,"Injector 5 peak charge short (C)","P0205"],
+  [30,6,"Injector 6 peak charge short (C)","P0206"],
+  [30,7,"Topside switch failed pre-injection (C)",""],
+  [31,1,"Injector 1 open circuit (L)","P0201"],
+  [31,2,"Injector 2 open circuit (L)","P0202"],
+  [31,3,"Injector 3 open circuit (L)","P0203"],
+  [31,4,"Injector 4 open circuit (L)","P0204"],
+  [31,5,"Injector 5 open circuit (L)","P0205"],
+  [31,6,"Injector 6 open circuit (L)","P0206"],
+  [32,1,"Injector 1 short circuit (L)","P0201"],
+  [32,2,"Injector 2 short circuit (L)","P0202"],
+  [32,3,"Injector 3 short circuit (L)","P0203"],
+  [32,4,"Injector 4 short circuit (L)","P0204"],
+  [32,5,"Injector 5 short circuit (L)","P0205"],
+  [32,6,"Injector 6 short circuit (L)","P0206"],
+  [33,1,"Injector 1 open circuit (C)","P0201"],
+  [33,2,"Injector 2 open circuit (C)","P0202"],
+  [33,3,"Injector 3 open circuit (C)","P0203"],
+  [33,4,"Injector 4 open circuit (C)","P0204"],
+  [33,5,"Injector 5 open circuit (C)","P0205"],
+  [33,6,"Injector 6 open circuit (C)","P0206"],
+  [34,1,"Injector 1 short circuit (C)","P0201"],
+  [34,2,"Injector 2 short circuit (C)","P0202"],
+  [34,3,"Injector 3 short circuit (C)","P0203"],
+  [34,4,"Injector 4 short circuit (C)","P0204"],
+  [34,5,"Injector 5 short circuit (C)","P0205"],
+  [34,6,"Injector 6 short circuit (C)","P0206"],
+  [35,1,"Injector 1 partial short circuit (L)","P0201"],
+  [35,2,"Injector 2 partial short circuit (L)","P0202"],
+  [35,3,"Injector 3 partial short circuit (L)","P0203"],
+  [35,4,"Injector 4 partial short circuit (L)","P0204"],
+  [35,5,"Injector 5 partial short circuit (L)","P0205"],
+  [35,6,"Injector 6 partial short circuit (L)","P0206"]
+];
+// Lucas X-Y -> description. (The old P-code column r[3] is no longer used: the dongle
+// reports raw X-Y fault codes now, not OBD P-codes, so we don't map to/from P-codes.)
+const TD5_XY = {};
+for (const r of TD5_DTC_TABLE) TD5_XY[r[0]+'-'+r[1]] = r[2];
+// The dongle reports each stored fault as its raw Lucas X-Y code (X = 1-based byte,
+// Y = 1-based bit in the Td5 fault bitfield). Look the pair up for its description.
+function dtcInfo(x,y){
+  if (x===255) return { code:'DEMO', desc:'Demo Mode - simulated data (no ECU connected)' };
+  const tag = x+'-'+y;
+  return { code: tag, desc: TD5_XY[tag] || ('Undefined Td5 fault '+tag) };
+}
+
+/* ===================================================================== *
+   BLE transport + serialized command queue
+   ===================================================================== */
+let device=null, writeChar=null, notifyChar=null, connected=false;
+let nativeDevId=null;                         // Capacitor BLE device id (native app)
+let isUsingHTTP=false;                         // connected over WiFi/HTTP (page served by the dongle)
+// FORCE_HTTP: the embed step (tools/embed_webapp.py) flips this to true in the copy the
+// dongle serves over WiFi, making that copy HTTP-only - it never tries Bluetooth (which
+// would grab the session and shut the WiFi AP down) and auto-connects with no button.
+let FORCE_HTTP=false;
+let connecting=false;                          // guards against overlapping connect() attempts
+let rxBuf='', pending=null, chain=Promise.resolve();
+const WIFI_QR_SVG='data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0nMS4wJyBlbmNvZGluZz0nVVRGLTgnPz4KPHN2ZyB3aWR0aD0iMjltbSIgaGVpZ2h0PSIyOW1tIiB2ZXJzaW9uPSIxLjEiIHZpZXdCb3g9IjAgMCAyOSAyOSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cGF0aCBkPSJNMiwySDNWM0gyek0zLDJINFYzSDN6TTQsMkg1VjNINHpNNSwySDZWM0g1ek02LDJIN1YzSDZ6TTcsMkg4VjNIN3pNOCwySDlWM0g4ek0xMSwySDEyVjNIMTF6TTE0LDJIMTVWM0gxNHpNMTYsMkgxN1YzSDE2ek0xOCwySDE5VjNIMTh6TTIwLDJIMjFWM0gyMHpNMjEsMkgyMlYzSDIxek0yMiwySDIzVjNIMjJ6TTIzLDJIMjRWM0gyM3pNMjQsMkgyNVYzSDI0ek0yNSwySDI2VjNIMjV6TTI2LDJIMjdWM0gyNnpNMiwzSDNWNEgyek04LDNIOVY0SDh6TTEzLDNIMTRWNEgxM3pNMTcsM0gxOFY0SDE3ek0xOCwzSDE5VjRIMTh6TTIwLDNIMjFWNEgyMHpNMjYsM0gyN1Y0SDI2ek0yLDRIM1Y1SDJ6TTQsNEg1VjVINHpNNSw0SDZWNUg1ek02LDRIN1Y1SDZ6TTgsNEg5VjVIOHpNMTAsNEgxMVY1SDEwek0xMSw0SDEyVjVIMTF6TTEyLDRIMTNWNUgxMnpNMTMsNEgxNFY1SDEzek0xNCw0SDE1VjVIMTR6TTE4LDRIMTlWNUgxOHpNMjAsNEgyMVY1SDIwek0yMiw0SDIzVjVIMjJ6TTIzLDRIMjRWNUgyM3pNMjQsNEgyNVY1SDI0ek0yNiw0SDI3VjVIMjZ6TTIsNUgzVjZIMnpNNCw1SDVWNkg0ek01LDVINlY2SDV6TTYsNUg3VjZINnpNOCw1SDlWNkg4ek0xMCw1SDExVjZIMTB6TTExLDVIMTJWNkgxMXpNMTMsNUgxNFY2SDEzek0xNCw1SDE1VjZIMTR6TTE1LDVIMTZWNkgxNXpNMTYsNUgxN1Y2SDE2ek0yMCw1SDIxVjZIMjB6TTIyLDVIMjNWNkgyMnpNMjMsNUgyNFY2SDIzek0yNCw1SDI1VjZIMjR6TTI2LDVIMjdWNkgyNnpNMiw2SDNWN0gyek00LDZINVY3SDR6TTUsNkg2VjdINXpNNiw2SDdWN0g2ek04LDZIOVY3SDh6TTEwLDZIMTFWN0gxMHpNMTgsNkgxOVY3SDE4ek0yMCw2SDIxVjdIMjB6TTIyLDZIMjNWN0gyMnpNMjMsNkgyNFY3SDIzek0yNCw2SDI1VjdIMjR6TTI2LDZIMjdWN0gyNnpNMiw3SDNWOEgyek04LDdIOVY4SDh6TTEwLDdIMTFWOEgxMHpNMTEsN0gxMlY4SDExek0xMiw3SDEzVjhIMTJ6TTEzLDdIMTRWOEgxM3pNMTcsN0gxOFY4SDE3ek0yMCw3SDIxVjhIMjB6TTI2LDdIMjdWOEgyNnpNMiw4SDNWOUgyek0zLDhINFY5SDN6TTQsOEg1VjlINHpNNSw4SDZWOUg1ek02LDhIN1Y5SDZ6TTcsOEg4VjlIN3pNOCw4SDlWOUg4ek0xMCw4SDExVjlIMTB6TTEyLDhIMTNWOUgxMnpNMTQsOEgxNVY5SDE0ek0xNiw4SDE3VjlIMTZ6TTE4LDhIMTlWOUgxOHpNMjAsOEgyMVY5SDIwek0yMSw4SDIyVjlIMjF6TTIyLDhIMjNWOUgyMnpNMjMsOEgyNFY5SDIzek0yNCw4SDI1VjlIMjR6TTI1LDhIMjZWOUgyNXpNMjYsOEgyN1Y5SDI2ek0xMCw5SDExVjEwSDEwek0xMSw5SDEyVjEwSDExek0xNCw5SDE1VjEwSDE0ek0xNiw5SDE3VjEwSDE2ek0xOCw5SDE5VjEwSDE4ek0yLDEwSDNWMTFIMnpNNCwxMEg1VjExSDR6TTUsMTBINlYxMUg1ek02LDEwSDdWMTFINnpNNywxMEg4VjExSDd6TTgsMTBIOVYxMUg4ek0xMSwxMEgxMlYxMUgxMXpNMTIsMTBIMTNWMTFIMTJ6TTE1LDEwSDE2VjExSDE1ek0xNiwxMEgxN1YxMUgxNnpNMjAsMTBIMjFWMTFIMjB6TTIxLDEwSDIyVjExSDIxek0yMiwxMEgyM1YxMUgyMnpNMjMsMTBIMjRWMTFIMjN6TTI0LDEwSDI1VjExSDI0ek0zLDExSDRWMTJIM3pNNCwxMUg1VjEySDR6TTYsMTFIN1YxMkg2ek05LDExSDEwVjEySDl6TTEwLDExSDExVjEySDEwek0xMiwxMUgxM1YxMkgxMnpNMTMsMTFIMTRWMTJIMTN6TTE0LDExSDE1VjEySDE0ek0xNiwxMUgxN1YxMkgxNnpNMTgsMTFIMTlWMTJIMTh6TTIwLDExSDIxVjEySDIwek0yMSwxMUgyMlYxMkgyMXpNMjYsMTFIMjdWMTJIMjZ6TTIsMTJIM1YxM0gyek0zLDEySDRWMTNIM3pNNCwxMkg1VjEzSDR6TTYsMTJIN1YxM0g2ek03LDEySDhWMTNIN3pNOCwxMkg5VjEzSDh6TTksMTJIMTBWMTNIOXpNMTAsMTJIMTFWMTNIMTB6TTE1LDEySDE2VjEzSDE1ek0xNywxMkgxOFYxM0gxN3pNMTksMTJIMjBWMTNIMTl6TTIwLDEySDIxVjEzSDIwek0yMiwxMkgyM1YxM0gyMnpNMjMsMTJIMjRWMTNIMjN6TTI0LDEySDI1VjEzSDI0ek0yNSwxMkgyNlYxM0gyNXpNMjYsMTJIMjdWMTNIMjZ6TTIsMTNIM1YxNEgyek0zLDEzSDRWMTRIM3pNNSwxM0g2VjE0SDV6TTYsMTNIN1YxNEg2ek03LDEzSDhWMTRIN3pNMTEsMTNIMTJWMTRIMTF6TTEzLDEzSDE0VjE0SDEzek0xNiwxM0gxN1YxNEgxNnpNMjAsMTNIMjFWMTRIMjB6TTI1LDEzSDI2VjE0SDI1ek0yNiwxM0gyN1YxNEgyNnpNMiwxNEgzVjE1SDJ6TTMsMTRINFYxNUgzek00LDE0SDVWMTVINHpNNSwxNEg2VjE1SDV6TTcsMTRIOFYxNUg3ek04LDE0SDlWMTVIOHpNMTIsMTRIMTNWMTVIMTJ6TTEzLDE0SDE0VjE1SDEzek0xNCwxNEgxNVYxNUgxNHpNMTUsMTRIMTZWMTVIMTV6TTE2LDE0SDE3VjE1SDE2ek0xOCwxNEgxOVYxNUgxOHpNMTksMTRIMjBWMTVIMTl6TTIwLDE0SDIxVjE1SDIwek0yMywxNEgyNFYxNUgyM3pNMiwxNUgzVjE2SDJ6TTQsMTVINVYxNkg0ek01LDE1SDZWMTZINXpNNywxNUg4VjE2SDd6TTksMTVIMTBWMTZIOXpNMTAsMTVIMTFWMTZIMTB6TTEyLDE1SDEzVjE2SDEyek0xNiwxNUgxN1YxNkgxNnpNMjAsMTVIMjFWMTZIMjB6TTIxLDE1SDIyVjE2SDIxek0yMywxNUgyNFYxNkgyM3pNMjQsMTVIMjVWMTZIMjR6TTI2LDE1SDI3VjE2SDI2ek0yLDE2SDNWMTdIMnpNNCwxNkg1VjE3SDR6TTUsMTZINlYxN0g1ek03LDE2SDhWMTdIN3pNOCwxNkg5VjE3SDh6TTEwLDE2SDExVjE3SDEwek0xMiwxNkgxM1YxN0gxMnpNMTMsMTZIMTRWMTdIMTN6TTE0LDE2SDE1VjE3SDE0ek0xNSwxNkgxNlYxN0gxNXpNMTcsMTZIMThWMTdIMTd6TTIxLDE2SDIyVjE3SDIxek0yMiwxNkgyM1YxN0gyMnpNMjUsMTZIMjZWMTdIMjV6TTI2LDE2SDI3VjE3SDI2ek0yLDE3SDNWMThIMnpNNiwxN0g3VjE4SDZ6TTEwLDE3SDExVjE4SDEwek0xMiwxN0gxM1YxOEgxMnpNMTMsMTdIMTRWMThIMTN6TTE2LDE3SDE3VjE4SDE2ek0xNywxN0gxOFYxOEgxN3pNMTgsMTdIMTlWMThIMTh6TTE5LDE3SDIwVjE4SDE5ek0yMCwxN0gyMVYxOEgyMHpNMjEsMTdIMjJWMThIMjF6TTIyLDE3SDIzVjE4SDIyek0yMywxN0gyNFYxOEgyM3pNMjUsMTdIMjZWMThIMjV6TTIsMThIM1YxOUgyek00LDE4SDVWMTlINHpNNiwxOEg3VjE5SDZ6TTcsMThIOFYxOUg3ek04LDE4SDlWMTlIOHpNOSwxOEgxMFYxOUg5ek0xMSwxOEgxMlYxOUgxMXpNMTMsMThIMTRWMTlIMTN6TTE1LDE4SDE2VjE5SDE1ek0xNywxOEgxOFYxOUgxN3pNMTgsMThIMTlWMTlIMTh6TTE5LDE4SDIwVjE5SDE5ek0yMCwxOEgyMVYxOUgyMHpNMjEsMThIMjJWMTlIMjF6TTIyLDE4SDIzVjE5SDIyek0yNCwxOEgyNVYxOUgyNHpNMjUsMThIMjZWMTlIMjV6TTI2LDE4SDI3VjE5SDI2ek0xMCwxOUgxMVYyMEgxMHpNMTQsMTlIMTVWMjBIMTR6TTE1LDE5SDE2VjIwSDE1ek0xNiwxOUgxN1YyMEgxNnpNMTgsMTlIMTlWMjBIMTh6TTIyLDE5SDIzVjIwSDIyek0yMywxOUgyNFYyMEgyM3pNMjQsMTlIMjVWMjBIMjR6TTI1LDE5SDI2VjIwSDI1ek0yNiwxOUgyN1YyMEgyNnpNMiwyMEgzVjIxSDJ6TTMsMjBINFYyMUgzek00LDIwSDVWMjFINHpNNSwyMEg2VjIxSDV6TTYsMjBIN1YyMUg2ek03LDIwSDhWMjFIN3pNOCwyMEg5VjIxSDh6TTE1LDIwSDE2VjIxSDE1ek0xNywyMEgxOFYyMUgxN3pNMTgsMjBIMTlWMjFIMTh6TTIwLDIwSDIxVjIxSDIwek0yMiwyMEgyM1YyMUgyMnpNMjMsMjBIMjRWMjFIMjN6TTI0LDIwSDI1VjIxSDI0ek0yNSwyMEgyNlYyMUgyNXpNMjYsMjBIMjdWMjFIMjZ6TTIsMjFIM1YyMkgyek04LDIxSDlWMjJIOHpNMTAsMjFIMTFWMjJIMTB6TTExLDIxSDEyVjIySDExek0xNCwyMUgxNVYyMkgxNHpNMTYsMjFIMTdWMjJIMTZ6TTE4LDIxSDE5VjIySDE4ek0yMiwyMUgyM1YyMkgyMnpNMjUsMjFIMjZWMjJIMjV6TTIsMjJIM1YyM0gyek00LDIySDVWMjNINHpNNSwyMkg2VjIzSDV6TTYsMjJIN1YyM0g2ek04LDIySDlWMjNIOHpNMTAsMjJIMTFWMjNIMTB6TTEyLDIySDEzVjIzSDEyek0xNCwyMkgxNVYyM0gxNHpNMTUsMjJIMTZWMjNIMTV6TTE3LDIySDE4VjIzSDE3ek0xOCwyMkgxOVYyM0gxOHpNMTksMjJIMjBWMjNIMTl6TTIwLDIySDIxVjIzSDIwek0yMSwyMkgyMlYyM0gyMXpNMjIsMjJIMjNWMjNIMjJ6TTI1LDIySDI2VjIzSDI1ek0yNiwyMkgyN1YyM0gyNnpNMiwyM0gzVjI0SDJ6TTQsMjNINVYyNEg0ek01LDIzSDZWMjRINXpNNiwyM0g3VjI0SDZ6TTgsMjNIOVYyNEg4ek0xMCwyM0gxMVYyNEgxMHpNMTEsMjNIMTJWMjRIMTF6TTE1LDIzSDE2VjI0SDE1ek0xNiwyM0gxN1YyNEgxNnpNMTgsMjNIMTlWMjRIMTh6TTE5LDIzSDIwVjI0SDE5ek0yMCwyM0gyMVYyNEgyMHpNMjMsMjNIMjRWMjRIMjN6TTI1LDIzSDI2VjI0SDI1ek0yNiwyM0gyN1YyNEgyNnpNMiwyNEgzVjI1SDJ6TTQsMjRINVYyNUg0ek01LDI0SDZWMjVINXpNNiwyNEg3VjI1SDZ6TTgsMjRIOVYyNUg4ek0xMCwyNEgxMVYyNUgxMHpNMTIsMjRIMTNWMjVIMTJ6TTEzLDI0SDE0VjI1SDEzek0xNCwyNEgxNVYyNUgxNHpNMTUsMjRIMTZWMjVIMTV6TTE3LDI0SDE4VjI1SDE3ek0xOCwyNEgxOVYyNUgxOHpNMjAsMjRIMjFWMjVIMjB6TTIxLDI0SDIyVjI1SDIxek0yNCwyNEgyNVYyNUgyNHpNMjYsMjRIMjdWMjVIMjZ6TTIsMjVIM1YyNkgyek04LDI1SDlWMjZIOHpNMTEsMjVIMTJWMjZIMTF6TTEzLDI1SDE0VjI2SDEzek0xNiwyNUgxN1YyNkgxNnpNMTgsMjVIMTlWMjZIMTh6TTIyLDI1SDIzVjI2SDIyek0yMywyNUgyNFYyNkgyM3pNMjYsMjVIMjdWMjZIMjZ6TTIsMjZIM1YyN0gyek0zLDI2SDRWMjdIM3pNNCwyNkg1VjI3SDR6TTUsMjZINlYyN0g1ek02LDI2SDdWMjdINnpNNywyNkg4VjI3SDd6TTgsMjZIOVYyN0g4ek0xMCwyNkgxMVYyN0gxMHpNMTEsMjZIMTJWMjdIMTF6TTEyLDI2SDEzVjI3SDEyek0xMywyNkgxNFYyN0gxM3pNMTQsMjZIMTVWMjdIMTR6TTE3LDI2SDE4VjI3SDE3ek0xOSwyNkgyMFYyN0gxOXpNMjAsMjZIMjFWMjdIMjB6TTIyLDI2SDIzVjI3SDIyek0yNCwyNkgyNVYyN0gyNHpNMjUsMjZIMjZWMjdIMjV6TTI2LDI2SDI3VjI3SDI2eiIgaWQ9InFyLXBhdGgiIGZpbGw9IiMwMDAwMDAiIGZpbGwtb3BhY2l0eT0iMSIgZmlsbC1ydWxlPSJub256ZXJvIiBzdHJva2U9Im5vbmUiIC8+PC9zdmc+';      // WiFi-join QR (injected from wifi_qr_datauri.txt)
+// True only inside the packaged app (Capacitor native platform + BLE plugin present).
+function isNative(){ return !!(window.Capacitor && window.Capacitor.isNativePlatform &&
+                               window.Capacitor.isNativePlatform() && window.BleClient); }
+// True in the dongle-served copy (FORCE_HTTP) or when loaded over plain HTTP from the
+// dongle. On the HTTPS GitHub copy this is false, so BLE is used there instead.
+function canUseHTTP(){ return FORCE_HTTP || (!window.isSecureContext && location.protocol==='http:'); }
+
+function statusUI(state,text){
+  const dot=document.getElementById('dot');
+  dot.className='dot '+state;
+  document.getElementById('statusText').textContent=text;
+  const b=document.getElementById('connectBtn');
+  b.textContent = connected ? 'Disconnect' : 'Connect';
+}
+
+// Td5/ECU indicator (separate from the WiFi/BLE link dot). The ECU is "connected"
+// when fresh data is actually arriving; the firmware returns NO DATA while the K-line
+// isn't up, so freshness == ECU connected.
+function ecuUI(state){
+  const d=document.getElementById('ecuDot'); if(d) d.className='dot '+state;
+  const t=document.getElementById('ecuText'); if(t) t.textContent = state==='on' ? 'Td5 ✓' : 'Td5';
+}
+
+// Supervisor: keeps the Td5 indicator live and, for the dongle-served copy, keeps the
+// WiFi connection + polling alive so live data flows whenever the ECU becomes available
+// - no page refresh needed. Green = ECU data arriving; amber = dongle up but ECU not
+// answering yet; grey = dongle link down.
+const ECU_STALE_MS=5000;
+function supervise(){
+  const fresh = lastSampleTs && (Date.now()-lastSampleTs) < ECU_STALE_MS;
+  ecuUI(!connected ? 'off' : (fresh ? 'on' : 'busy'));
+  if(FORCE_HTTP){                              // the dongle is always there
+    if(!connected && !connecting) connect(false);     // recover a failed/dropped connect
+    else if(connected && !polling) startPolling();    // make sure polling is running
+  }
+}
+setInterval(supervise, 2000);
+
+/* Both transports funnel their notification bytes through handleRx(). */
+function handleRx(s){
+  rxBuf+=s;
+  const gt=rxBuf.indexOf('>');
+  if(gt>=0 && pending){
+    const resp=rxBuf.slice(0,gt);
+    rxBuf=rxBuf.slice(gt+1);
+    const p=pending; pending=null; clearTimeout(p.timer);
+    p.resolve(resp.replace(/[\r\n]/g,' ').trim());
+  }
+}
+function dvToStr(dv){ let s=''; for(let i=0;i<dv.byteLength;i++) s+=String.fromCharCode(dv.getUint8(i)); return s; }
+function onNotify(e){ handleRx(dvToStr(e.target.value)); }   // Web Bluetooth event
+
+/* Serialized send: only one command in flight; resolves with reply text. */
+function send(cmd,timeoutMs=2500){ chain = chain.then(()=>sendNow(cmd,timeoutMs)); return chain; }
+function sendNow(cmd,timeoutMs){
+  return new Promise(async resolve=>{
+    if(!connected){ resolve(''); return; }
+    rxBuf='';
+    pending={resolve, timer:setTimeout(()=>{ if(pending){pending=null; resolve('TIMEOUT'); } },timeoutMs)};
+    const bytes=new TextEncoder().encode(cmd+'\r');
+    try{
+      if(isUsingHTTP){
+        // WiFi transport: one POST per command. The dongle's reply already ends with
+        // the '>' prompt, so feed it straight into the shared handleRx().
+        const r=await fetch('/elm',{method:'POST',body:cmd,headers:{'Content-Type':'text/plain'}});
+        if(!r.ok){ if(pending){ clearTimeout(pending.timer); pending=null; resolve(r.status===503?'BUSY':'ERR'); } return; }
+        handleRx(await r.text());
+      } else if(isNative()){
+        await window.BleClient.writeWithoutResponse(nativeDevId, SVC128, WRITE128,
+              new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength));
+      } else {
+        try{ await writeChar.writeValueWithoutResponse(bytes); }
+        catch(e){ await writeChar.writeValue(bytes); }
+      }
+    }catch(err){ if(pending){ clearTimeout(pending.timer); pending=null; resolve('ERR'); } }
+  });
+}
+
+async function connect(fromClick){
+  if(connecting) return;                        // no overlapping attempts (the supervisor retries)
+  connecting=true;
+  try{
+    statusUI('busy','Connecting...');
+    if(FORCE_HTTP)               await connectHTTP(fromClick);   // dongle copy: WiFi only, never BLE
+    else if(isNative())          await connectNative(fromClick);
+    else if(canUseHTTP())        await connectHTTP(fromClick);
+    else if(navigator.bluetooth) await connectWeb(fromClick);
+    else { statusUI('off','Disconnected'); showWifiHelp(); }
+  }catch(err){
+    connected=false; statusUI('off','Disconnected');
+    if(fromClick) toast('Connection failed: '+(err.message||err));
+  } finally { connecting=false; }
+}
+
+/* Browser transport: Web Bluetooth. */
+async function connectWeb(fromClick){
+  if(!navigator.bluetooth){ toast('Web Bluetooth not available. Use Chrome/Edge or the app.'); statusUI('off','Disconnected'); return; }
+  if(!device){
+    if(fromClick){
+      device=await navigator.bluetooth.requestDevice({filters:[{services:[SVC]},{name:'OBDII'}], optionalServices:[SVC]});
+    } else {
+      const known=(navigator.bluetooth.getDevices)?await navigator.bluetooth.getDevices():[];
+      device=known.find(d=>d.name==='OBDII')||known[0];
+      if(!device){ statusUI('off','Disconnected'); return; }
+    }
+  }
+  device.addEventListener('gattserverdisconnected',onDisconnected);
+  const server=await device.gatt.connect();
+  const svc=await server.getPrimaryService(SVC);
+  notifyChar=await svc.getCharacteristic(CH_NOTIFY);
+  writeChar =await svc.getCharacteristic(CH_WRITE);
+  await notifyChar.startNotifications();
+  notifyChar.addEventListener('characteristicvaluechanged',onNotify);
+  await afterConnect(device.name||'Connected');
+}
+
+/* Browser-over-WiFi transport: the dongle serves this page and answers ELM over
+   HTTP (POST /elm). Auto-selected when opened from the dongle (http://11.1.1.1) -
+   the path iOS Safari and any browser can use. */
+async function connectHTTP(fromClick){
+  isUsingHTTP=true; connected=true; chain=Promise.resolve();
+  const probe=await send('ATZ');                // validate the bridge + claim the WiFi session
+  if(probe==='ERR'||probe==='TIMEOUT'||probe==='BUSY'){
+    connected=false; isUsingHTTP=false; statusUI('off','Disconnected');
+    if(probe==='BUSY') toast('Dongle is busy on Bluetooth');
+    else if(fromClick) showWifiHelp();
+    return;
+  }
+  await afterConnect('WiFi');
+}
+
+/* Shown when the browser can't do Bluetooth and isn't served by the dongle
+   (iOS Safari opening the GitHub link): guide the user onto the dongle's WiFi. */
+function showWifiHelp(){
+  let m=document.getElementById('wifiHelp');
+  if(!m){
+    m=document.createElement('div'); m.id='wifiHelp';
+    m.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.88);color:#eee;z-index:9999;'+
+      'display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;'+
+      'padding:1.5em;font-family:system-ui,sans-serif';
+    m.innerHTML=
+      '<h2 style="margin:.2em">Use over WiFi</h2>'+
+      '<p style="max-width:22em;opacity:.9">This browser can\'t use Bluetooth (Apple blocks it in Safari). '+
+      'Connect over WiFi instead:</p>'+
+      '<ol style="text-align:left;max-width:22em;line-height:1.7">'+
+      '<li>Join WiFi <b>OBDII</b> (no password)</li>'+
+      '<li>Open <a href="http://11.1.1.1/" style="color:#5cf"><b>http://11.1.1.1</b></a></li></ol>'+
+      '<img alt="Scan to join OBDII WiFi" src="'+WIFI_QR_SVG+'" '+
+      'style="width:180px;height:180px;background:#fff;padding:8px;border-radius:8px;margin:.5em 0">'+
+      '<p style="opacity:.7;font-size:.9em;max-width:22em">Scan to join the WiFi, then open the address above.</p>'+
+      '<button id="wifiHelpClose" style="margin-top:1em;padding:.7em 1.6em;border:0;border-radius:8px;'+
+      'background:#2a9d6b;color:#fff;font-size:1em">Close</button>';
+    document.body.appendChild(m);
+    m.querySelector('#wifiHelpClose').addEventListener('click',()=>{ m.style.display='none'; });
+  }
+  m.style.display='flex';
+}
+
+/* Packaged-app transport: @capacitor-community/bluetooth-le. */
+async function connectNative(fromClick){
+  const BC=window.BleClient;
+  await BC.initialize({androidNeverForLocation:true});
+  if(fromClick){
+    // Manual Connect ALWAYS does a fresh scan/pick - never reuse a remembered
+    // address. A stale address survives app/phone churn and causes GATT connect
+    // timeouts (status 147); re-scanning avoids that entirely.
+    const d=await BC.requestDevice({services:[SVC128], optionalServices:[SVC128], name:'OBDII'});
+    nativeDevId=d.deviceId; try{ localStorage.setItem('td5pwa_devid',nativeDevId); }catch(e){}
+  } else {
+    // Silent auto-connect on launch: reuse the last device if we have one.
+    const saved=localStorage.getItem('td5pwa_devid');
+    if(!saved){ statusUI('off','Disconnected'); return; }
+    nativeDevId=saved;
+  }
+  await BC.connect(nativeDevId, ()=>onDisconnected());
+  await BC.startNotifications(nativeDevId, SVC128, NOTIFY128, dv=>handleRx(dvToStr(dv)));
+  await afterConnect('OBDII');
+}
+
+async function afterConnect(name){
+  connected=true; chain=Promise.resolve();
+  statusUI('on', name); toast('Connected');
+  await initAndDiscover();
+  readEcuInfo().catch(()=>{});     // VIN + map name (static, read once)
+  startPolling();
+  readDtcs().catch(()=>{});
+  setTimeout(()=>{ if(connected) readDtcs().catch(()=>{}); }, 3500);  // buffer fills shortly after connect
+}
+
+function onDisconnected(){
+  connected=false; writeChar=null; notifyChar=null;
+  if(logging){ stopLog(); const c=document.getElementById('logChk'); if(c) c.checked=false; }
+  statusUI('off','Disconnected'); toast('Dongle disconnected');
+  // No auto-reconnect here - auto-connect happens ONLY at app start. After a
+  // manual Disconnect (or a dropout) the user taps Connect to reconnect.
+}
+
+async function disconnect(){
+  try{
+    if(isNative()){ if(nativeDevId) await window.BleClient.disconnect(nativeDevId); }
+    else if(device&&device.gatt.connected){ device.gatt.disconnect(); }
+  }catch(e){}
+  connected=false; statusUI('off','Disconnected');
+}
+
+/* ---- ELM init + PID discovery --------------------------------------- */
+async function initAndDiscover(){
+  for(const c of ['ATZ','ATE0','ATL0','ATS1','ATH0','ATSP6']){ await send(c); await sleep(40); }
+  // Dongle firmware version (AT@2 -> "2026-10-05"); older firmware answers "?".
+  const fw=(await send('AT@2')).trim();
+  document.getElementById('fwVer').textContent =
+    /^[0-9]{4}-[0-9]{2}-[0-9]{2}/.test(fw) ? 'Dongle firmware '+fw : '';
+  // Every item is shown as available/selectable (nothing greyed out) - the Td5
+  // supports all the values we list, so we no longer probe the support bitmasks
+  // to grey out unavailable ones.
+  loadConfig();          // restore ticks/units
+  renderAvail(); renderLive(); renderGraphs();
+}
+
+function parseSupportMask(resp,base){
+  const t=tok(resp); const pre='41'+hex2(base);
+  const i=t.indexOf('41'); // tolerant: find 41 then base
+  if(i<0) return null;
+  if((t[i+1]||'').toUpperCase()!==hex2(base)) return null;
+  const b=[t[i+2],t[i+3],t[i+4],t[i+5]].map(h=>parseInt(h,16));
+  if(b.some(isNaN)) return null;
+  return b; // 4 bytes, MSB first
+}
+// bit n (1..32) within a 0100-style range: PID = base + n. MSB of byte0 = n=1.
+function bitSet(bytes,n){
+  if(n<1||n>32) return false;
+  const idx=(n-1)>>3, bit=7-((n-1)&7);
+  return ((bytes[idx]>>bit)&1)===1;
+}
+
+/* ===================================================================== *
+   CSV logging (native app only) - writes to the public Documents folder via
+   the Capacitor Filesystem plugin. One header + a row per poll sweep, in the
+   user's selected units. File: Td5_Log_<date>_<time>.csv.
+   ===================================================================== */
+let logging=false, logFile=null, logCols=null, logBuf='';
+function fsPlugin(){ return window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem; }
+// Some Android versions (10-12) need the public-storage permission to write to
+// Documents; Android 13+ grants it for app-created files. Best-effort: request
+// it if not already granted (no-op / harmless where the OS doesn't require it).
+async function ensureFsPermission(FS){
+  try{
+    if(FS && FS.checkPermissions){
+      const st=await FS.checkPermissions();
+      if(st && st.publicStorage && st.publicStorage!=='granted' && FS.requestPermissions){
+        await FS.requestPermissions();
+      }
+    }
+  }catch(e){ /* plugin may declare no runtime permission on this OS - ignore */ }
+}
+function pad2(n){ return String(n).padStart(2,'0'); }
+function stampParts(){ const d=new Date();
+  return { date:`${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`,
+           time:`${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}` }; }
+function fnameStamp(){ const p=stampParts(); return p.date+'_'+p.time.replace(/:/g,'-'); }
+function csvCol(p){ const u=shownUnit(p); const n=u ? (p.name+' ('+u+')') : p.name;
+  return '"'+n.replace(/"/g,'""')+'"'; }
+
+async function startLog(){
+  const chk=document.getElementById('logChk');
+  if(!connected){ toast('Connect first'); if(chk) chk.checked=false; return; }
+  logCols=PIDS.filter(p=>p.avail && p.display);
+  if(!logCols.length){ toast('Tick some items to Display first, then enable logging'); if(chk) chk.checked=false; return; }
+  logFile='Td5_Log_'+fnameStamp()+'.csv';
+  let header='Time'; for(const p of logCols) header+=','+csvCol(p);
+  const FS=fsPlugin();
+  if(FS){                                   // native app: stream rows to a file in Documents
+    await ensureFsPermission(FS);           // prompt for storage permission where required
+    try{
+      await FS.writeFile({path:logFile, data:header+'\n', directory:'DOCUMENTS', encoding:'utf8', recursive:true});
+      logBuf=''; logging=true; toast('Logging to Documents/'+logFile);
+    }catch(e){ logging=false; if(chk) chk.checked=false; toast('Log start failed: '+(e.message||e)); }
+  }else{                                    // browser/PWA: buffer in memory, download on stop / on demand
+    logBuf=header+'\n'; logging=true; toast('Logging - use "Download log now" or untick to save');
+  }
+}
+function stopLog(){
+  if(!logging) return; logging=false;
+  if(fsPlugin()) toast('Log saved: Documents/'+(logFile||''));
+  else { toast('Log stopped - downloading'); downloadNow(); }   // browser: auto-download on stop
+}
+async function logRow(){
+  if(!logging || !logCols) return;
+  const t=stampParts(); let row=t.date+' '+t.time;
+  for(const p of logCols){
+    let cell='';
+    if(p.value!==null && p.value!==undefined){
+      if(p.unit===U.bits) cell=String(p.value|0);
+      else { const v=shownValue(p,p.value); cell=(v!==null && isFinite(v)) ? v.toFixed(p.dec) : ''; }
+    }
+    row+=','+cell;
+  }
+  const FS=fsPlugin();
+  if(FS){
+    try{ await FS.appendFile({path:logFile, data:row+'\n', directory:'DOCUMENTS', encoding:'utf8'}); }
+    catch(e){ logging=false; const chk=document.getElementById('logChk'); if(chk) chk.checked=false;
+              toast('Log write failed: '+(e.message||e)); }
+  }else{
+    logBuf+=row+'\n';                        // browser: accumulate for download
+  }
+}
+// Manual export. Native: file is already saved (toast the path). Browser: download the buffer.
+function downloadNow(){
+  if(fsPlugin()){
+    toast(logFile ? ('Saved to Documents/'+logFile) : 'Logging saves to Documents automatically');
+    return;
+  }
+  if(!logBuf || logBuf.indexOf('\n')<0){ toast('No log data yet'); return; }
+  const blob=new Blob([logBuf],{type:'text/csv'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a'); a.href=url;
+  a.download=logFile || ('Td5_Log_'+fnameStamp()+'.csv');
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url), 1500);
+}
+
+/* ===================================================================== *
+   Polling loop
+   ===================================================================== */
+let polling=false;
+async function startPolling(){
+  if(polling) return; polling=true;
+  while(connected){
+    const items=PIDS.filter(p=>p.avail && (p.display || p.graphOn));
+    if(!items.length){ await sleep(200); continue; }
+    for(const p of items){
+      if(!connected) break;
+      const resp=await send(p.cmd);
+      const v=decodeResp(p,resp);
+      if(v!==null){
+        p.value=v;
+        const t=Date.now(); lastSampleTs=t;   // mark data flowing (for graph freeze)
+        p.samples.push({t,v});
+        const cutoff=t-GRAPH_WINDOW_MS-2000;
+        while(p.samples.length && p.samples[0].t<cutoff) p.samples.shift();
+      }
+      updateLiveCell(p);
+    }
+    drawAllGraphs();
+    if(logging) await logRow();          // one CSV row per completed sweep
+  }
+  polling=false;
+}
+
+function decodeResp(p,resp){
+  if(!resp||/NO DATA|TIMEOUT|ERR|\?/i.test(resp)) return null;
+  const t=tok(resp);
+  // Locate the response prefix bytes, tolerant of stray leading tokens.
+  const pre=p.prefix.match(/../g);           // e.g. ['41','0C'] or ['62','F0','01']
+  let start=-1;
+  for(let i=0;i+pre.length<=t.length;i++){
+    let ok=true;
+    for(let k=0;k<pre.length;k++){ if((t[i+k]||'').toUpperCase()!==pre[k]){ok=false;break;} }
+    if(ok){ start=i+pre.length; break; }
+  }
+  if(start<0) return null;
+  const d=[];
+  for(let k=0;k<p.bytes;k++){ const b=parseInt(t[start+k],16); if(isNaN(b)) return null; d.push(b); }
+  p.raw=d;                              // keep raw data bytes for the raw-frame readouts
+  try{ const v=p.decode(d); return isFinite(v)?v:null; }catch(e){ return null; }
+}
+
+/* ===================================================================== *
+   Fault codes
+   ===================================================================== */
+async function readDtcs(){
+  if(!connected){ toast('Not connected'); return; }
+  // MIL + count from PID 01.
+  const s=await send('0101'); const st=tok(s);
+  let mil=false, cnt=0; const i=st.indexOf('41');
+  if(i>=0 && (st[i+1]||'')==='01'){ const A=parseInt(st[i+2],16); if(!isNaN(A)){ mil=(A&0x80)!==0; cnt=A&0x7F; } }
+  // Stored faults from mode 03. The dongle reports raw Td5 (Lucas) X-Y pairs (one byte
+  // each) - NOT packed OBD DTC bytes - since our app is the only consumer.
+  const r=await send('03'); const t=tok(r);
+  const j=t.indexOf('43');
+  const faults=[];
+  if(j>=0){
+    let count=parseInt(t[j+1],16); if(isNaN(count)) count=0;
+    for(let k=0;k<count;k++){
+      const x=parseInt(t[j+2+k*2],16), y=parseInt(t[j+3+k*2],16);
+      if(isNaN(x)||isNaN(y)) break;
+      if(x===0&&y===0) continue;
+      faults.push({x,y});
+    }
+  }
+  renderDtcs(mil,cnt,faults);
+  return faults.length;
+}
+
+async function clearDtcs(){
+  if(!connected){ toast('Not connected'); return; }
+  if(!confirm('Clear all stored fault codes on the ECU?')) return;
+  toast('Clearing fault codes...');
+  // The dongle waits for the ECU's real answer (normally <0.5 s, ~3.5 s worst case)
+  // and replies 44 = ECU confirmed, 7F 04 <code> = ECU refused, NO DATA = no answer.
+  const t=tok(await send('04',6000));
+  const neg=t.indexOf('7F');
+  // Re-read in every case: the dongle has already re-read the ECU's fault list, so
+  // this shows what the ECU really holds now.
+  const left=await readDtcs();
+  if(neg>=0)             toast('ECU refused the clear (code '+(t[neg+2]||'?')+')', 6000);
+  else if(!t.includes('44')) toast('No reply from the ECU - clear not confirmed'+
+                                 (left?'':' (no faults now listed)'), 6000);
+  else if(!left)          toast('Fault codes cleared');
+  else toast('ECU cleared its memory but re-logged '+left+' fault'+(left>1?'s':'')+
+             ' straight away - still present. Fix the cause, then clear again.', 8000);
+}
+
+function renderDtcs(mil,cnt,faults){
+  const badge=document.getElementById('milBadge');
+  badge.className='badge '+(mil?'bad':'ok');
+  badge.textContent = mil?'ON':'Off';
+  document.getElementById('dtcCount').textContent =
+    (cnt||faults.length) ? ('reported count: '+(cnt||faults.length)) : '';
+  const list=document.getElementById('dtcList');
+  if(!faults.length){ list.innerHTML='<div class="empty">No stored fault codes.</div>'; return; }
+  list.innerHTML='';
+  for(const f of faults){
+    const info=dtcInfo(f.x,f.y);
+    const q=encodeURIComponent('Land Rover Td5 fault '+info.code+' '+info.desc);
+    const row=el('div','dtc');
+    row.innerHTML=`<span class="code">${info.code}</span>`+
+                  `<span class="desc">${esc(info.desc)}</span>`+
+                  `<a href="https://www.google.com/search?q=${q}" target="_blank" rel="noopener">Search online</a>`;
+    list.appendChild(row);
+  }
+}
+
+/* ===================================================================== *
+   ECU identity (VIN / map name) - read once on connect via ASCII DIDs
+   ===================================================================== */
+async function readAsciiDid(cmd, prefix){
+  const r = await send(cmd);
+  if(!r || /NO DATA|TIMEOUT|ERR|\?/i.test(r)) return '';
+  const t = tok(r);
+  const pre = prefix.match(/../g);                 // e.g. ['62','F0','24']
+  let start=-1;
+  for(let i=0;i+pre.length<=t.length;i++){
+    let ok=true;
+    for(let k=0;k<pre.length;k++){ if((t[i+k]||'')!==pre[k]){ ok=false; break; } }
+    if(ok){ start=i+pre.length; break; }
+  }
+  if(start<0) return '';
+  let s='';
+  for(let k=start;k<t.length;k++){
+    const b=parseInt(t[k],16);
+    if(isNaN(b)||b===0) break;
+    if(b>=32 && b<127) s+=String.fromCharCode(b);
+  }
+  return s.trim();
+}
+async function readEcuInfo(){
+  const vin  = await readAsciiDid('22F024','62F024');
+  const map  = await readAsciiDid('22F021','62F021');
+  const fuel = await readAsciiDid('22F022','62F022');
+  const hom  = await readAsciiDid('22F023','62F023');
+  renderEcuInfo({vin,map,fuel,hom});
+}
+function renderEcuInfo(info){
+  const card=document.getElementById('ecuInfoCard'); if(!card) return;
+  card.style.display = (info.vin||info.map||info.fuel||info.hom) ? 'block' : 'none';
+  const set=(id,v)=>{ const e=document.getElementById(id); if(e) e.textContent = v||'—'; };
+  set('ecuVin',info.vin); set('ecuMap',info.map); set('ecuFuel',info.fuel); set('ecuHom',info.hom);
+}
+
+/* ===================================================================== *
+   Available Data tab
+   ===================================================================== */
+function renderAvail(){
+  const box=document.getElementById('availList'); box.innerHTML='';
+  for(const p of PIDS){
+    const row=el('div','avail-row'+(p.avail?'':' off'));
+
+    const name=el('div','avail-name');
+    name.innerHTML=`<span class="n">${esc(p.name)}</span>`;
+    row.appendChild(name);
+
+    row.appendChild(chkBox('Display', p.display, p.avail, on=>{ p.display=on; saveConfig(); renderLive(); }));
+
+    const gEnabled=p.avail && p.graph;
+    row.appendChild(chkBox('Graph', p.graphOn, gEnabled, (on,input)=>{
+      if(on && countGraphed()>=MAX_GRAPHS){ input.checked=false; toast('Maximum of '+MAX_GRAPHS+' graphs'); return; }
+      p.graphOn=on; saveConfig(); renderGraphs();
+    }));
+
+    row.appendChild(unitPicker(p));
+    box.appendChild(row);
+  }
+}
+function chkBox(label,checked,enabled,cb){
+  const wrap=el('label','chk'); const inp=document.createElement('input');
+  inp.type='checkbox'; inp.checked=checked; inp.disabled=!enabled;
+  inp.addEventListener('change',()=>cb(inp.checked,inp));
+  wrap.appendChild(inp); wrap.appendChild(document.createTextNode(label));
+  return wrap;
+}
+function unitPicker(p){
+  const wrap=el('div','units');
+  if(!p.unit.alt){ wrap.innerHTML=`<span class="static">${p.unit.native||'—'}</span>`; return wrap; }
+  for(const sys of ['metric','imperial']){
+    const lab=el('label'); const inp=document.createElement('input');
+    inp.type='radio'; inp.name='u_'+p.key; inp.checked=(p.unitSel===sys);
+    inp.disabled=!p.avail;
+    inp.addEventListener('change',()=>{ p.unitSel=sys; saveConfig(); updateLiveCell(p); drawAllGraphs(); });
+    lab.appendChild(inp);
+    lab.appendChild(document.createTextNode(sys==='metric'?p.unit.native:p.unit.alt));
+    wrap.appendChild(lab);
+  }
+  return wrap;
+}
+
+/* ---- unit-aware value + label --------------------------------------- */
+function shownUnit(p){ return (p.unit.alt && p.unitSel==='imperial') ? p.unit.alt : p.unit.native; }
+function shownValue(p,raw){
+  if(raw===null||raw===undefined) return null;
+  return (p.unit.alt && p.unitSel==='imperial') ? p.unit.conv(raw) : raw;
+}
+function gearLabel(v){
+  // Map the raw gear byte to a label: 0=N, 1..6 = gears, 7=R, 8=P, 9=D. (The Td5 engine ECU
+  // doesn't report a selected gear, so this is only meaningful in demo mode - on a vehicle
+  // "Selected Gear" reads N.)
+  const g={0:'N',1:'1',2:'2',3:'3',4:'4',5:'5',6:'6',7:'R',8:'P',9:'D'};
+  const k=Math.round(v);
+  return (g[k]!==undefined) ? g[k] : String(k);
+}
+function fmt(p,raw){
+  const v=shownValue(p,raw);
+  if(v===null) return '—';
+  if(p.unit===U.gear) return gearLabel(v);
+  return v.toFixed(p.dec);
+}
+
+/* ===================================================================== *
+   Live Data tab
+   ===================================================================== */
+function renderLive(){
+  const grid=document.getElementById('liveGrid'); grid.innerHTML='';
+  const items=PIDS.filter(p=>p.display && p.avail);
+  document.getElementById('liveEmpty').style.display=items.length?'none':'block';
+  for(const p of items){
+    const cell=el('div','live-cell'); cell.id='live-'+p.key;
+    cell.innerHTML=`<div class="lbl">${esc(p.name)}<span class="pid">${esc(p.cmd)}</span></div><div class="body"></div>`;
+    grid.appendChild(cell); updateLiveCell(p);
+  }
+}
+function updateLiveCell(p){
+  const cell=document.getElementById('live-'+p.key); if(!cell) return;
+  const body=cell.querySelector('.body');
+  if(p.unit===U.bits){
+    const labels=p.flags||STATUS_FLAGS;
+    const bits=(p.value|0); let html='<div class="flags">';
+    labels.forEach((f,i)=>{ html+=`<span class="flag${(bits>>i)&1?' on':''}">${f}</span>`; });
+    body.innerHTML=html+'</div>'; return;
+  }
+  if(p.unit===U.apairs){
+    // Accelerator raw frame as big-endian 16-bit pairs in volts (/1000), labelled by
+    // frame byte index, so on the vehicle you can see which pair is the real track 3
+    // (compare against Nanocom) and how it moves with the pedal.
+    const r=p.raw||[]; const lim=r.length?r[0]:0; let html='<div class="flags">';
+    for(let i=3;i+1<=lim && i+1<r.length;i+=2){
+      const v=(r[i]<<8)|r[i+1];
+      html+=`<span class="flag">[${i}-${i+1}] ${(v/1000).toFixed(3)} V</span>`;
+    }
+    body.innerHTML=html+'</div>'; return;
+  }
+  if(p.unit===U.raw){
+    // Raw-frame diagnostic: every frame byte as hex + its 8 bits, so on the vehicle
+    // you can press a switch / move the pedal and see exactly which byte/bit changes.
+    const raw=p.raw||[]; let html='';
+    raw.forEach((byte,idx)=>{
+      html+=`<div class="flags"><span class="flag" style="background:#dfe6ec">[${idx}] ${hex2(byte)}</span>`;
+      for(let i=7;i>=0;i--) html+=`<span class="flag${(byte>>i)&1?' on':''}">${i}</span>`;
+      html+='</div>';
+    });
+    body.innerHTML=html||'<span class="muted">--</span>'; return;
+  }
+  body.innerHTML=`<span class="val">${fmt(p,p.value)}</span><span class="unit">${esc(shownUnit(p))}</span>`;
+}
+
+/* ===================================================================== *
+   Graphs tab  (pure-canvas, auto-scaling line charts)
+   ===================================================================== */
+const MAX_GRAPHS=4, GRAPH_WINDOW_MS=60000;
+// Timestamp of the last fresh sample (any PID). When data stops, graphs freeze
+// their time window here instead of scrolling off into an empty chart.
+let lastSampleTs=0; const GRAPH_STALE_MS=3000;
+function countGraphed(){ return PIDS.filter(p=>p.graphOn && p.avail).length; }
+function renderGraphs(){
+  const wrap=document.getElementById('graphWrap'); wrap.innerHTML='';
+  const items=PIDS.filter(p=>p.graphOn && p.avail);
+  document.getElementById('graphEmpty').style.display=items.length?'none':'block';
+  for(const p of items){
+    const card=el('div','card chart-card'); card.id='chart-'+p.key;
+    card.innerHTML=`<div class="chart-head"><span class="t">${esc(p.name)}</span>`+
+                   `<span class="v" id="cv-${p.key}"></span></div>`+
+                   `<canvas id="cx-${p.key}"></canvas>`;
+    wrap.appendChild(card);
+  }
+  drawAllGraphs();
+}
+function drawAllGraphs(){
+  if(!document.getElementById('tab-graphs').classList.contains('active')) return;
+  for(const p of PIDS){ if(p.graphOn && p.avail) drawChart(p); }
+}
+function drawChart(p){
+  const cv=document.getElementById('cx-'+p.key); if(!cv) return;
+  const dpr=window.devicePixelRatio||1;
+  const w=cv.clientWidth, h=cv.clientHeight;
+  if(cv.width!==w*dpr||cv.height!==h*dpr){ cv.width=w*dpr; cv.height=h*dpr; }
+  const g=cv.getContext('2d'); g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,w,h);
+  const padL=44,padR=8,padT=8,padB=18;
+  // Freeze the window when data has stopped, so the last readings stay visible
+  // instead of scrolling off into an empty chart.
+  const now=(lastSampleTs && (Date.now()-lastSampleTs)>GRAPH_STALE_MS) ? lastSampleTs : Date.now();
+  const t0=now-GRAPH_WINDOW_MS;
+  const pts=p.samples.filter(s=>s.t>=t0).map(s=>({t:s.t, v:shownValue(p,s.v)}));
+  // current value label
+  const cvEl=document.getElementById('cv-'+p.key);
+  if(cvEl) cvEl.textContent = (p.value==null?'':(fmt(p,p.value)+' '+shownUnit(p)));
+  // axes background
+  g.fillStyle='#fbfcfe'; g.fillRect(padL,padT,w-padL-padR,h-padT-padB);
+  g.strokeStyle='#e3e9ef'; g.lineWidth=1;
+  g.beginPath(); g.moveTo(padL,padT); g.lineTo(padL,h-padB); g.lineTo(w-padR,h-padB); g.stroke();
+  if(pts.length<1){ return; }
+  let mn=Math.min(...pts.map(p=>p.v)), mx=Math.max(...pts.map(p=>p.v));
+  if(mn===mx){ mn-=1; mx+=1; } const pad=(mx-mn)*0.1; mn-=pad; mx+=pad;
+  const X=t=>padL+((t-t0)/GRAPH_WINDOW_MS)*(w-padL-padR);
+  const Y=v=>padT+(1-(v-mn)/(mx-mn))*(h-padT-padB);
+  // gridlines + Y labels (min / mid / max)
+  g.fillStyle='#8a97a3'; g.font='10px "Segoe UI",sans-serif'; g.textBaseline='middle';
+  [mx,(mx+mn)/2,mn].forEach(val=>{
+    const y=Y(val); g.strokeStyle='#eef2f6'; g.beginPath(); g.moveTo(padL,y); g.lineTo(w-padR,y); g.stroke();
+    g.fillStyle='#8a97a3'; g.textAlign='right'; g.fillText(val.toFixed(p.dec),padL-5,y);
+  });
+  g.textAlign='left'; g.textBaseline='alphabetic';
+  g.fillText('-60s',padL+1,h-6); g.textAlign='right'; g.fillText('now',w-padR,h-6);
+  // series line
+  g.strokeStyle='#1e6fc4'; g.lineWidth=2; g.beginPath();
+  pts.forEach((pt,i)=>{ const x=X(pt.t),y=Y(pt.v); i?g.lineTo(x,y):g.moveTo(x,y); });
+  g.stroke();
+  // last point marker
+  const last=pts[pts.length-1]; g.fillStyle='#12457e';
+  g.beginPath(); g.arc(X(last.t),Y(last.v),3,0,7); g.fill();
+}
+
+/* ===================================================================== *
+   Config persistence (the "saved settings" other apps lacked)
+   ===================================================================== */
+const CFG_KEY='td5pwa_cfg_v1';
+function saveConfig(){
+  const c={items:{}};
+  for(const p of PIDS) c.items[p.key]={display:p.display,graph:p.graphOn,unit:p.unitSel};
+  try{ localStorage.setItem(CFG_KEY,JSON.stringify(c)); }catch(e){}
+}
+function loadConfig(){
+  let c; try{ c=JSON.parse(localStorage.getItem(CFG_KEY)); }catch(e){}
+  if(!c||!c.items) return;
+  for(const p of PIDS){ const s=c.items[p.key]; if(!s) continue;
+    p.display=!!s.display; p.graphOn=!!s.graph; if(s.unit) p.unitSel=s.unit; }
+  // never exceed the graph cap
+  let n=0; for(const p of PIDS){ if(p.graphOn){ if(++n>MAX_GRAPHS) p.graphOn=false; } }
+}
+
+/* ===================================================================== *
+   Small helpers + wiring
+   ===================================================================== */
+function tok(s){ return (s||'').toUpperCase().split(/[^0-9A-F]+/).filter(Boolean); }
+function hex2(n){ return n.toString(16).toUpperCase().padStart(2,'0'); }
+function el(tag,cls){ const e=document.createElement(tag); if(cls)e.className=cls; return e; }
+function esc(s){ return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+function sleep(ms){ return new Promise(r=>setTimeout(r,ms)); }
+let toastTimer=null;
+function toast(msg,ms=2600){ const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('show'),ms); }
+
+// Tabs
+const TAB_ORDER=['faults','avail','live','graphs'];
+function showTab(tab){
+  document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active', x.dataset.tab===tab));
+  document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
+  const sec=document.getElementById('tab-'+tab); if(sec) sec.classList.add('active');
+  if(tab==='graphs') drawAllGraphs();
+  if(tab==='faults' && connected) readDtcs().catch(()=>{});
+}
+document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.tab)));
+
+// Swipe left/right to move between tabs (ignores vertical scrolls and small drags).
+(function(){
+  const main=document.querySelector('main');
+  let x0=null, y0=null;
+  main.addEventListener('touchstart',e=>{ const t=e.changedTouches[0]; x0=t.clientX; y0=t.clientY; },{passive:true});
+  main.addEventListener('touchend',e=>{
+    if(x0===null) return;
+    const t=e.changedTouches[0], dx=t.clientX-x0, dy=t.clientY-y0; x0=null;
+    if(Math.abs(dx)<60 || Math.abs(dx)<Math.abs(dy)*1.5) return;   // must be a clear horizontal swipe
+    const cur=TAB_ORDER.indexOf(document.querySelector('nav button.active').dataset.tab);
+    const next=cur+(dx<0?1:-1);
+    if(next>=0 && next<TAB_ORDER.length) showTab(TAB_ORDER[next]);
+  },{passive:true});
+})();
+// Buttons
+document.getElementById('connectBtn').addEventListener('click',()=>{ connected?disconnect():connect(true); });
+if(FORCE_HTTP){ const _cb=document.getElementById('connectBtn'); if(_cb) _cb.style.display='none'; }  // dongle copy auto-connects over WiFi
+document.getElementById('readDtcBtn').addEventListener('click',()=>readDtcs());
+document.getElementById('clearDtcBtn').addEventListener('click',()=>clearDtcs());
+document.getElementById('logChk').addEventListener('change',e=>{ e.target.checked ? startLog() : stopLog(); });
+document.getElementById('dlLogBtn').addEventListener('click',()=>downloadNow());
+window.addEventListener('resize',()=>drawAllGraphs());
+
+// Initial paint (before connect) + attempt silent auto-reconnect.
+loadConfig(); renderAvail(); renderLive(); renderGraphs();
+window.addEventListener('load',()=>{
+  // "Download log now" only does something in a browser (the app streams to
+  // Documents already), so hide it in the native app.
+  if(fsPlugin()){ const b=document.getElementById('dlLogBtn'); if(b) b.style.display='none'; }
+  if(isNative() || canUseHTTP() || (navigator.bluetooth&&navigator.bluetooth.getDevices)) connect(false);
+});
+</script>
+</body>
+</html>
