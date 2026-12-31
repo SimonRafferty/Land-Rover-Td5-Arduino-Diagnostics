@@ -1,336 +1,169 @@
-# Land Rover Td5 ECU Interface for ESP32
+# Land Rover Td5 Diagnostics for ESP32
 
-> **Looking for the Td5-Now dongle?** Its firmware, web app, Android app, hardware files and web flasher are in [Td5-Diagnostic-App](https://github.com/SimonRafferty/Td5-Diagnostic-App). This repository is the separate, experimental ESP-NOW project.
+An open-source diagnostic dongle for Land Rover vehicles with the Td5 engine. It plugs into the diagnostic socket, talks to the engine ECU over its K-Line connection, and shows live data and fault codes on a phone, tablet or PC over **WiFi** or **Bluetooth (BLE)**.
 
-**EXPERIMENTAL PROJECT - TESTING ONGOING**
+> **The firmware, apps and hardware files are in [Td5-Diagnostic-App](https://github.com/SimonRafferty/Td5-Diagnostic-App).** That repository holds the one definitive copy. This one covers how the dongle works and how to talk to the Td5 ECU.
 
-An experimental Arduino implementation for communicating with pre-2006 Land Rover Td5 engine ECUs via K-Line interface. This project attempts to extract vehicle data including speed, brake pedal status, engine parameters, and diagnostic information using the proprietary ISO 9141-2 protocol at 10400 baud.
+## What It Does
 
-**Disclaimer**: This is a work-in-progress research project. Protocol implementation is based on reverse-engineering efforts and may not work on all ECU variants. Testing is ongoing and results may vary.
+- Reads and clears Td5 fault codes, with plain-English descriptions
+- Shows live data, including values unique to the Td5 such as cylinder balance, accelerator tracks, and EGR and wastegate positions
+- Calculates turbo boost and fuel economy
+- Hosts its own web app over WiFi, so there is nothing to install
+- Emulates an ELM327 adapter over BLE, for the Td5 Diagnostics Android app and compatible OBD apps
+- Sleeps when the engine is off, so it can be left plugged in
 
-## ESP-NOW Wireless Broadcasting
+## Using the Dongle
 
-This project now includes **ESP-NOW wireless data broadcasting** capabilities for transmitting all ECU data to multiple recipients without requiring Wi-Fi network infrastructure or MAC address pairing.
+**WiFi (iPhone, iPad, Android or PC):** join the open network **`OBDII`**, then browse to **http://11.1.1.1**.
 
-### Available Implementations
-- **`Td5_ECU_Interface.ino`**: Original K-Line interface with serial output
-- **`Td5_ESPNow.ino`**: Enhanced version with ESP-NOW broadcasting capabilities
+**Bluetooth (Android):** install the [Td5 Diagnostics app](https://github.com/SimonRafferty/Td5-Diagnostic-App#installing-the-android-app), tap **Connect** and choose **OBDII**. Your phone keeps its internet connection.
 
-## Overview
+The dongle serves one connection at a time. Whichever connects first, WiFi or Bluetooth, is used until the dongle restarts.
 
-The Land Rover Td5 engine ECU uses a non-standard implementation of the ISO 9141-2 protocol that is incompatible with generic OBD2 scanners. This project attempts to provide an ESP32-based communication solution, including:
+**Updating:** use the [web flasher](https://simonrafferty.github.io/Td5-Diagnostic-App/flash/) in Chrome or Edge on a computer, with the dongle connected by USB-C.
 
-- **Fast initialization sequence** with timing control (based on reverse-engineering)
-- **Seed-key authentication** using community-discovered algorithm
-- **Real-time data extraction** for speed, RPM, brake status, and engine parameters
-- **Error recovery** and keep-alive message handling
-- **Hardware interface** specifications with L9637D transceiver
-- **ESP-NOW wireless broadcasting** for wireless data transmission
+## Hardware (V3)
 
-## Hardware Requirements
+The current board is a single PCB that fits an OBD plug housing. The gerbers, parts list, placement file, schematic and 3D-printable case are in [Hardware V3](https://github.com/SimonRafferty/Td5-Diagnostic-App/tree/main/Hardware%20V3).
 
-### Core Components
-- **ESP32 Development Board** (any variant with GPIO 22/23 available)
-- **L9637D K-Line Transceiver IC** ([STMicroelectronics L9637D](https://www.st.com/en/automotive-analog-and-power/l9637.html))
-- **1kΩ Resistor** (ESP32 TX to L9637D)
-- **510Ω Pull-up Resistor** (K-Line to +12V per ISO 9141 spec)
+| Function | Part |
+|---|---|
+| Processor, WiFi and BLE | ESP32-S3-MINI-1-N8 module, 8MB flash |
+| K-Line transceiver | L9637D, with 510Ω pull-up to +12V and 27V Zener clamp |
+| Power supply | AP63200 switching regulator, 12V to 3.3V |
+| Engine-running detection | TLV3691 comparator, switching at about 13.5V |
+| Battery voltage sensing | 47k / 10k divider |
+| USB | USB-C, for power, updates and debug output |
 
-### Protection Circuit
-- **Reverse Polarity Diode** on +12V input
-- **27V Zener Diode** on K-Line for transient suppression
-- **330nF and 100nF Ceramic Capacitors** for power filtering
-- **TVS Diodes** (recommended for enhanced ESD protection)
+The 12V and USB supplies are separated by diodes.
+
+### Pin Assignments
+
+| GPIO | Function |
+|---|---|
+| 1 | K-Line receive, from L9637D pin 1 (RX) |
+| 2 | K-Line transmit, through 1kΩ to L9637D pin 4 (TX) |
+| 4 | Battery voltage sense |
+| 5 | Comparator output, high when the alternator is charging |
+| 19, 20 | USB |
+| 0 | BOOT button |
 
 ### Vehicle Connections
-- **ECU Direct**: Pin B18 (pink wire) on black ECU connector C0658
-- **OBD Port**: Pin 7 (K-Line), Pins 4-5 (Ground), Pin 16 (+12V Battery)
 
-## Circuit Schematic
+- **OBD port**: pin 7 (K-Line), pins 4 and 5 (ground), pin 16 (+12V)
+- The K-Line is also available at the ECU: pin B18 (pink wire) on the black connector, C0658
 
-```
-ESP32 GPIO 23 ──[1kΩ]── L9637D Pin 5 (TX)
-ESP32 GPIO 22 ──────────── L9637D Pin 1 (RX)
-+12V Vehicle ─────────────── L9637D Pin 7 (VS)
-ESP32 3.3V ───────────────── L9637D Pin 3 (VCC)
-Ground ──────────────────── L9637D Pin 4 (GND)
+### Sleep and Wake
 
-L9637D Pin 6 (K-Line) ──[510Ω]── +12V
-                     └── Vehicle K-Line (ECU Pin B18 or OBD Pin 7)
-                     └── [27V Zener] ── Ground
-```
+The dongle goes to sleep after about 5 minutes with no ECU communication and a battery voltage below 13.0V. It wakes when the engine starts and the alternator raises the voltage above about 13.5V. Switching on the ignition alone does not wake it.
 
-## Software Setup
+On USB power alone it also sleeps after about 5 minutes, and the WiFi network and COM port disappear. Unplug it and plug it back in to wake it.
 
-### Arduino IDE Configuration
-1. **Install ESP32 Board Package**:
-   - File → Preferences → Additional Board Manager URLs
-   - Add: `https://dl.espressif.com/dl/package_esp32_index.json`
-   - Tools → Board → Boards Manager → Search "ESP32" → Install
+## Building the Firmware
 
-2. **Install Required Libraries**:
-   ```
-   EspSoftwareSerial (by Dirk Kaar)
-   ```
+1. Download [Td5-Diagnostic-App](https://github.com/SimonRafferty/Td5-Diagnostic-App) and open `Firmware/Td5_Diagnostic/Td5_Diagnostic.ino` in the Arduino IDE.
+2. In Boards Manager, install **esp32 by Espressif Systems**. The current release is built with version 3.0.5.
+3. In Library Manager, install **NimBLE-Arduino**.
+4. Select the **XIAO_ESP32S3** board, leave its other settings at their defaults, and upload. This setting is also correct for the V3 board.
+5. Open the Serial Monitor at **115200 baud**. A healthy start reports the `OBDII` WiFi network and BLE advertising.
 
-3. **Board Selection**:
-   - Board: "ESP32 Dev Module" (or your specific variant)
-   - Upload Speed: 921600
-   - CPU Frequency: 240MHz
-   - Core Debug Level: None
+If you select "ESP32S3 Dev Module" instead, set USB CDC On Boot to **Enabled**, Flash Size to **8MB** and PSRAM to **Disabled**. With that board's default settings the firmware runs but prints nothing over USB.
 
-### Compilation and Upload
-1. Open `Td5_ECU_Interface.ino` in Arduino IDE
-2. Select your ESP32 board and COM port
-3. Click Upload (Ctrl+U)
-4. Open Serial Monitor at 115200 baud for debug output
+Build options are in `config.h`. For bench work, set `ENABLE_DEEP_SLEEP` to 0 to keep the dongle awake.
 
-## Live Data Output
+## App Interfaces
 
-The interface attempts to provide real-time monitoring of various engine parameters and driver inputs. Not all parameters may work on all ECU variants:
+- **BLE**: device name `OBDII`, service `FFF0`, notify characteristic `FFF1`, write characteristic `FFF2`
+- **WiFi**: the web app sends ELM327 commands to the dongle as HTTP `POST` requests to `/elm`
+- **Standard OBD data** is available through the usual OBD service 01 requests, and Td5-specific values through service 22. The service 22 list is in [`Td5_Diagnostic_PIDs.csv`](https://github.com/SimonRafferty/Td5-Diagnostic-App/blob/main/Firmware/Td5_Diagnostic/Td5_Diagnostic_PIDs.csv)
 
-```
-=== Land Rover Td5 ECU Interface ===
-Attempting ECU connection...
-Fast init successful, authenticating...
-ECU authenticated and connected!
+## ECU Protocol
 
-FUELLING - Speed: 45 km/h (27.9 mph), RPM: 1850, IQ: 12.50 mg/stroke, MAF: 18.5 kg/h, Throttle: 25.3%
-INPUTS - Brake: Released, Cruise Brake: Released, Clutch: Released, Handbrake: Off, A/C: Off, CC: Off, Neutral: In Gear
-TEMPS - Coolant: 89°C, Fuel: 85°C, Inlet: 45°C, Ambient: 28°C, Battery: 14.2V
-PRESSURE - MAP: 240 kPa, AAP: 100 kPa, Boost: 140 kPa (20.3 psi), Vref: 5.02V
-ACTUATORS - EGR: 15.2%, Wastegate: 45.8%
+### Communication
+- **Baud rate**: 10400, 8N1
+- **Fast init**: 300ms idle, then K-Line LOW for 25ms and HIGH for 25ms
+- **Init frame**: `81 13 F7 81 0C`, expected response `03 C1 57 8F AA`
+- **Start diagnostics**: `02 10 A0 B2`
+- **Checksum**: sum of all bytes, modulo 256
+- **Keep-alive**: service 0x3E every 1.5 seconds
+- **Minimum gap** between an ECU response and the next request: 25ms
 
-FUELLING - Speed: 0 km/h (0.0 mph), RPM: 800, IQ: 8.25 mg/stroke, MAF: 12.1 kg/h, Throttle: 0.0%
-INPUTS - Brake: PRESSED, Cruise Brake: PRESSED, Clutch: PRESSED, Handbrake: ON, A/C: ON, CC: ON, Neutral: Selected, Gear: Park
-TEMPS - Coolant: 91°C, Fuel: 87°C, Inlet: 35°C, Ambient: 28°C, Battery: 14.1V
-PRESSURE - MAP: 101 kPa, AAP: 100 kPa, Boost: 1 kPa (0.1 psi), Vref: 5.01V
-ACTUATORS - EGR: 8.5%, Wastegate: 0.0%
-```
+### Seed-Key Authentication
 
-### Complete Parameter List
-
-**Engine Performance:**
-- **Vehicle Speed**: km/h with automatic mph conversion  
-- **Engine RPM**: Direct ECU value, real-time updates
-- **Injection Quantity**: mg/stroke with 0.01mg precision
-- **Manifold Air Flow (MAF)**: kg/h with 0.1kg/h precision
-- **Driver Demand**: Accelerator pedal position (0-100%)
-
-**Driver Input Monitoring:**
-- **Brake Pedal Switch**: Primary brake pedal detection
-- **Cruise Control Brake**: Secondary brake switch for cruise control
-- **Clutch Pedal Switch**: Surge damping and cruise control cutoff
-- **Handbrake Switch**: Parking brake engagement detection  
-- **Air Conditioning**: A/C compressor request signal
-- **Cruise Control Master**: Cruise control system on/off status
-- **Neutral Switch**: Manual transmission neutral position detection
-- **Gear Position**: Automatic transmission gear selection (P/R/N/D/3/2/1)
-
-**Temperature Monitoring:**
-- **Coolant Temperature**: °C, critical for overheating detection
-- **Fuel Temperature**: °C, affects injection timing
-- **Inlet Air Temperature**: °C, post-intercooler measurement  
-- **Ambient Air Temperature**: °C, from airbox sensor
-
-**Pressure Systems:**
-- **Manifold Absolute Pressure (MAP)**: kPa, boost pressure indication
-- **Ambient Absolute Pressure (AAP)**: kPa, altitude compensation
-- **Calculated Boost Pressure**: kPa and PSI, MAP minus AAP
-- **Turbo Wastegate Position**: 0-100%, boost control feedback
-
-**Electrical Systems:**
-- **Battery Voltage**: Volts with 0.01V precision
-- **Reference Voltage**: 5V supply monitoring for sensor accuracy
-
-**Emissions Control:**
-- **EGR Inlet Throttle Position**: 0-100%, exhaust gas recirculation
-
-**System Status:**
-- **Communication Health**: Keep-alive status, error detection
-- **Authentication Status**: Security handshake confirmation
-
-## Security & Authentication
-
-The Td5 ECU requires mandatory seed-key authentication before diagnostic access. This implementation uses the reverse-engineered algorithm:
+The ECU sends a seed and expects a matching key before it will provide data. The algorithm is from [pajacobson/td5keygen](https://github.com/pajacobson/td5keygen):
 
 ```cpp
 uint16_t calculateTd5Key(uint16_t seed) {
-    uint16_t key = seed;
-    key = ((key & 0xFF) << 8) | ((key & 0xFF00) >> 8);  // Swap bytes
-    key ^= 0x2E71;                                       // XOR with constant
-    key += 0xCF;                                         // Add constant
-    key = ((key & 1) << 15) | (key >> 1);              // Rotate right
-    return key;
+  uint16_t tmp = 0;
+  uint8_t count = ((seed >> 0xC & 0x8) | (seed >> 0x5 & 0x4) |
+                   (seed >> 0x3 & 0x2) | (seed & 0x1)) + 1;
+
+  for (uint8_t idx = 0; idx < count; idx++) {
+    uint8_t tap = ((seed >> 1) ^ (seed >> 2) ^ (seed >> 8) ^ (seed >> 9)) & 1;
+    tmp = ((seed >> 1) | (tap << 0xF));
+
+    if ((seed >> 0x3 & 1) && (seed >> 0xD & 1)) {
+      seed = tmp & ~1;  // Clear bit 0
+    } else {
+      seed = tmp | 1;   // Set bit 0
+    }
+  }
+  return seed;
 }
 ```
 
-## Protocol Implementation
+### Live Data PIDs
 
-### Communication Specifications
-- **Baud Rate**: 10400 (non-standard, requires software serial)
-- **Data Format**: 8N1 (8 data bits, no parity, 1 stop bit)
-- **Protocol**: ISO 9141-2 with Td5-specific extensions
-- **Message Format**: [Length] [Target] [Source] [Data...] [Checksum]
+More detail is in `TD5_PROTOCOL_REFERENCE.md` and `Td5_PID_List.txt`. This table is more recent, so use it where they differ.
 
-### Initialization Sequence
-1. **Fast Init**: 25ms LOW, 25ms HIGH on K-Line
-2. **Init Frame**: `0x81 0x13 0xF7 0x81 0x0C`
-3. **Expected Response**: `0x03 0xC1 0x57 0x8F 0xAA`
-4. **Start Diagnostics**: `0x02 0x10 0xA0 0xB2`
+Live data is read with service 0x21. All multi-byte values are big-endian. Offsets count from the first data byte after the `61 [PID]` echo.
 
-### Live Data PID Polling
+| PID | Contents |
+|---|---|
+| 0x09 | Engine speed, rpm |
+| 0x0D | Vehicle speed, km/h (1 byte) |
+| 0x10 | Battery voltage, mV (offset 0) |
+| 0x1A | Coolant (offset 0), inlet air (offset 4) and fuel (offset 12) temperatures: (raw − 2732) / 10 °C |
+| 0x1B | Accelerator pedal tracks 1, 2 and 3 (offsets 0, 2, 4) and 5V sensor supply (offset 8): raw / 1000 V |
+| 0x1C | Manifold pressure (offset 0): raw / 100 kPa. Air flow (offset 4): scale not confirmed |
+| 0x1D | Fuelling: driver demand (offset 0) and injected quantity (offset 6) |
+| 0x1E | Input switches, see below |
+| 0x21 | Idle speed error, rpm (signed) |
+| 0x23 | Ambient pressure (offset 0): raw / 100 kPa |
+| 0x36 | Relay and output status bits |
+| 0x37 | EGR position: raw / 100 % |
+| 0x38 | Wastegate position: raw / 100 % |
+| 0x40 | Per-cylinder balance, 5 signed values |
 
-The implementation uses Service 0x21 (Read Data By Local Identifier) with various PID values. Based on passive monitoring of K-Line traffic from commercial diagnostic tools, the following PIDs appear to be supported:
+Boost pressure is manifold pressure minus ambient pressure.
 
-> **Correction (2026-09, confirmed on-vehicle vs Nanocom):** PID 0x1B is the **accelerator pedal tracks** (big-endian, raw/1000 V), NOT airflow/ambient. PID 0x23 is **ambient/barometric pressure** (big-endian, raw/100 kPa), NOT little-endian accelerator tracks — no Td5 PID is little-endian. The switches are on **PID 0x1E, not 0x21** (0x21 returns small idle-error-like values, function uncertain). There is **no handbrake** signal from the ECU. The true MAF/airflow PID is unknown.
+**Input switches (PID 0x1E):**
 
-**Simple 2-byte PIDs:**
-- **PID 0x09**: Engine RPM (direct value)
-- **PID 0x0D**: Vehicle Speed (km/h, 1 byte)
-- **PID 0x21**: NOT switches — returns small idle-error-like values (function uncertain). Switches are on PID 0x1E.
+| Switch | Byte offset | Bit | Active when |
+|---|---|---|---|
+| Brake pedal | 1 | 7 | 0 |
+| Second brake switch | 0 | 0 | 0 |
+| Clutch pedal | 0 | 1 | 0 |
+| Cruise control master | 0 | 2 | 1 |
+| Cruise set | 0 | 3 | 1 |
+| Cruise resume | 0 | 4 | 1 |
+| A/C request | 1 | 3 | 1 |
 
-**Composite Multi-byte PIDs:**
-- **PID 0x1A** (18 bytes): Coolant Temperature (Kelvin×10), MAP (kPa), Boost Pressure (calculated)
-- **PID 0x1B** (12 bytes): Accelerator Pedal Tracks (Track 1-4 + 5V supply, big-endian, raw/1000 V)
-- **PID 0x1C** (11 bytes): Inlet Air Temperature (Kelvin×10), Fuel Temperature (Kelvin×10)
-- **PID 0x10** (6 bytes): Battery Voltage (mV), Reference Voltage (mV)
-- **PID 0x23** (6 bytes): Ambient/Barometric Pressure (big-endian, raw/100 kPa)
-- **PID 0x37** (2 bytes): EGR Position (% × 100)
-- **PID 0x38** (2 bytes): Wastegate Position (% × 100)
-- **PID 0x1E** (composite): Input Switches (brake/clutch/cruise/AC/transfer box)
-- **PID 0x40** (13 bytes): Per-cylinder Injector Fuel Trim (5 cylinders, signed)
+## Vehicle Compatibility
 
-**Decoding Formulas:**
-- Temperatures: `((raw - 2732) / 10)` converts Kelvin×10 to Celsius
-- Battery/Reference Voltage: Raw value in millivolts
-- MAP: `raw / 100` converts to kPa
-- Boost Pressure: `(MAP - 100) / 100` converts to Bar (relative to atmospheric)
-- Accelerator tracks (PID 0x1B): `raw / 1000` converts to volts (big-endian)
-- Ambient Pressure (PID 0x23): `raw / 100` converts to kPa (big-endian)
-- Actuator Positions: `raw / 100` converts to percentage
+- **Land Rover Defender**, Td5 engine (1998-2006)
+- **Land Rover Discovery 2**, Td5 engine (1998-2004)
 
-Note: These formulas have been validated against known values from commercial diagnostic tools, though accuracy may vary by ECU variant.
-
-### Implementation Notes
-- **Echo Cancellation**: Half-duplex requires intelligent echo filtering for partial echoes
-- **Inter-byte Timing**: 5ms delays between bytes improves reliability
-- **Keep-alive Messages**: Service 0x3E sent every 1.5 seconds to maintain connection
-- **Response Timeouts**: Longer timeouts (500ms) necessary for multi-byte responses
-- **PID Selection**: Some PIDs observed in captured traffic, others cause ECU rejections
-- **P3 Timing**: 25ms delay between ECU response and next request per protocol specification
-
-### PID Discovery Methodology (Ongoing Research)
-
-The PID list was derived by passively monitoring K-Line traffic between a commercial diagnostic tool and the Td5 ECU. This approach helped identify which PIDs appear to work more reliably:
-
-**PIDs Observed in Captured Traffic:**
-- 0x09, 0x0D, 0x1A, 0x1C, 0x10, 0x1B, 0x21, 0x40, 0x23, 0x37, 0x38, 0x1E, 0x36
-
-**PIDs Not Observed (May Cause Rejections):**
-- 0x07, 0x0A, 0x0B, 0x0F, 0x17, 0x20, 0x2B, 0x2C
-
-Based on limited testing, using PIDs observed in captured traffic appears to reduce ECU rejection errors. However, this may vary by ECU variant and vehicle configuration.
-
-**Preliminary Observations:**
-- Some PIDs (0x1A, 0x1B, 0x1C) appear to return multiple parameters in single responses
-- **All decoded Td5 PIDs are big-endian** (an earlier note claiming PID 0x23 was little-endian was wrong; 0x23 is big-endian ambient pressure)
-- Battery voltage data seems more reliable from PID 0x10 than 0x17 in initial tests
-- Temperature data appears available via PIDs 0x1A and 0x1C
-- Polling delay of ~50ms between requests observed in captured traffic
-
-**Note**: These findings are based on limited testing with specific ECU variants. Results may differ on other vehicles.
-
-### Driver Input Technical Details
-
-**Clutch Pedal Switch Operation:**
-- **Location**: Mounted on clutch master cylinder
-- **Wiring**: ECU black plug pin 35 (Black/White wire)
-- **Logic**: Normally closed, opens when clutch pressed
-- **Function**: Enables "surge damping" to prevent engine over-rev during gear changes
-- **Cruise Control**: Disables cruise control when clutch engaged for safety
-
-**Brake Pedal Switch System:**
-- **Primary Switch**: Main brake light and ECU detection 
-- **Cruise Switch**: Secondary switch specifically for cruise control cutoff
-- **Safety Logic**: Either switch activation disables cruise control immediately
-
-**Gear Position Detection:**
-- **Manual Transmissions**: Neutral switch only (in/out of gear)
-- **Automatic Transmissions**: Full PRND321 position reporting
-- **Integration**: Affects idle speed control and cruise control availability
-
-**Air Conditioning Integration:**
-- **Compressor Request**: ECU monitors A/C system demand
-- **Load Compensation**: Increases idle speed when A/C compressor engages
-- **Engine Protection**: May limit boost/power when A/C load is high
-
-**Handbrake Integration:**
-- **Safety Function**: Some ECU variants monitor handbrake for hill start assist
-- **Diagnostic**: Helps identify parking/stationary conditions
-- **Model Dependent**: Not all Td5 variants include handbrake monitoring
-
-### Potential Data Logging Applications
-
-Based on testing, this interface may support:
-- **Performance Monitoring**: Track boost pressure, injection quantity, and temperatures
-- **Driver Input Analysis**: Monitor clutch, brake, and throttle inputs
-- **Diagnostic Data Collection**: Access sensor voltages and actuator positions
-- **Fuel Economy Logging**: MAF, injection quantity, and driver demand data
-- **Temperature Monitoring**: Coolant, fuel, and inlet air temperature readings
-- **Turbo System Data**: Boost pressure, wastegate position, and pressure sensor data
-- **Electrical Monitoring**: Battery voltage and reference voltage readings
-- **Transmission Data**: Gear position and neutral switch status (on supported variants)
-
-Note: Parameter availability may vary by ECU variant (MSB vs NNN series) and vehicle configuration. Not all parameters have been validated across all vehicle types. Do not rely on this tool for critical diagnostics.
-
-## ECU Compatibility
-
-### Supported Vehicles
-- **Land Rover Defender** (1998-2006 Td5 engine)
-- **Land Rover Discovery 2** (1998-2004 Td5 engine)
-- **Compatible with all Td5 ECU variants**: MSB series and NNN series
-
-### ECU Series Differences
-- **MSB Series** (pre-2002): Fixed programming, full diagnostics
-- **NNN Series** (2002+): Flash programmable, additional service modes
-- **Protocol Identical**: All variants use same 10400 baud ISO 9141-2
+MSB series (fixed programming) and NNN series (flash programmable) ECUs use the same protocol. Not every value is available on every vehicle.
 
 ## Troubleshooting
 
-### Common Issues
-- **No ECU Response**: Check K-Line connections, verify +12V power, ensure proper grounding
-- **Authentication Failure**: Verify seed-key algorithm implementation, check message timing
-- **Intermittent Communication**: Add inter-byte delays, verify L9637D power supplies
-- **Baud Rate Problems**: Use software serial library, avoid ESP32 hardware UART limitations
-- **Missing Parameters**: Some data may not be available on all ECU variants (MSB vs NNN)
-
-### Parameter-Specific Issues
-- **Temperature Readings**: Values below -40°C or above 200°C indicate sensor faults
-- **Pressure Sensors**: MAP should be >AAP; negative boost indicates sensor problems  
-- **Battery Voltage**: Should read 12-15V; outside range indicates electrical issues
-- **Reference Voltage**: Should be stable at ~5.0V; variations indicate ECU problems
-- **EGR/Wastegate**: Positions stuck at 0% or 100% suggest mechanical faults
-
-### Driver Input Switch Issues
-- **Clutch Switch**: Should show "Released" at idle, "PRESSED" when pedal down
-  - Stuck "PRESSED": Prevents cruise control, may affect engine response
-  - Wiring**: Check ECU pin 35 (Black/White wire) for continuity to clutch master cylinder
-- **Brake Switches**: Both switches should respond to pedal pressure
-  - Failed brake switch disables cruise control permanently
-  - Check primary brake switch and separate cruise control brake switch
-- **Gear Position**: Auto transmissions should show correct P/R/N/D position
-  - Incorrect readings affect idle speed and cruise control availability
-  - Manual transmissions only show "Neutral" vs "In Gear" status
-- **Handbrake Switch**: Should show "ON" when engaged, "Off" when released
-  - May affect hill start assist and parking brake warning systems
-
-### Debug Tips
-- Monitor serial output at 115200 baud for detailed protocol traces
-- LED on GPIO 2 indicates successful ECU connection status
-- Verify L9637D power supply voltages: 12V on pin 7, 3.3V on pin 3
-- Check ECU grounding: pins B1, B2, B24, B25 should have <0.1Ω to chassis
-- Use multimeter to verify K-Line voltage levels: 0V (LOW) and 12V (HIGH)
-- Check message checksums if getting negative responses from ECU
+- **No serial output**: check the board selection and USB CDC On Boot, see Building the Firmware.
+- **WiFi network disappears**: the dongle has gone to sleep. Start the engine, or replug the USB cable.
+- **No ECU response**: turn the ignition on, then check the K-Line, ground and 12V connections. The K-Line should sit near 12V when idle.
+- **ECU still in a diagnostic session**: another tool was connected recently. Wait 10 seconds, or turn the ignition off and on.
+- **Authentication failure**: check for electrical noise and poor connections. The algorithm itself should not need changing.
 
 ## Technical References
 
@@ -367,216 +200,18 @@ Note: Parameter availability may vary by ECU variant (MSB vs NNN series) and veh
 - **[STMicroelectronics L9637D Community](https://community.st.com/t5/autodevkit-ecosystem/l9637d-k-line-transceiver-lo-pin-functionality/td-p/638515)** - L9637D implementation discussions
 - **[K-Line Reader Projects](https://github.com/muki01/OBD2_K-line_Reader)** - Additional K-Line implementation examples
 
-## ESP-NOW Data Broadcasting Schema
+## Safety and Disclaimer
 
-### Message Types and Structure
+- Do not rely on this project for safety-critical functions or diagnostics.
+- The protocol was worked out by reverse engineering, and readings may be inaccurate on some vehicles.
+- You use this software and hardware at your own risk. Incorrect wiring can damage the ECU or vehicle.
+- You are responsible for complying with local laws and regulations.
+- This project is not affiliated with Land Rover or any diagnostic tool manufacturer. Trademarks belong to their respective owners.
 
-The ESP-NOW implementation uses a structured packet format with six distinct message types for organized data transmission:
+Released under the MIT License, see `LICENSE`.
 
-#### Packet Header (8 bytes)
-```c
-struct Td5PacketHeader {
-  uint32_t timestamp;      // milliseconds since ESP32 boot
-  uint16_t sequence;       // incrementing packet sequence number
-  uint8_t messageType;     // message type identifier (see below)
-  uint8_t dataLength;      // payload size in bytes
-};
-```
+## Contributing and Support
 
-#### Message Types
+Issues and pull requests are welcome. When reporting a problem, please include the serial log, your ECU part number and details of your hardware.
 
-**1. FUELLING Data (0x01) - 10 bytes payload**
-```c
-struct Td5FuellingData {
-  uint16_t vehicleSpeed;      // km/h
-  uint16_t engineRPM;         // RPM
-  uint16_t injectionQuantity; // mg/stroke * 100
-  uint16_t manifoldAirFlow;   // kg/h * 10
-  uint16_t driverDemand;      // throttle position % * 100
-};
-```
-
-**2. INPUTS Data (0x02) - 4 bytes payload**
-```c
-struct Td5InputsData {
-  uint8_t switchStates;       // bit field (see below)
-  uint8_t gearPosition;       // 0=Park, 1=Reverse, 2=Neutral, 3=Drive, etc.
-  uint8_t reserved[2];        // future expansion
-};
-
-// switchStates bit field:
-// Bit 0: Brake pedal (1=pressed)
-// Bit 1: Cruise brake (1=pressed)
-// Bit 2: Clutch pedal (1=pressed)
-// Bit 3: Handbrake (1=engaged)   // NOTE: no valid ECU source - see below
-// Bit 4: A/C request (1=on)
-// Bit 5: Cruise control (1=on)
-// Bit 6: Neutral switch (1=selected)
-// Bit 7: Reserved
-```
-
-> **Note (2026-09 correction):** The ESP-NOW `switchStates` handbrake bit (bit 3) has **no valid ECU source** — the Td5 ECU does not report the handbrake signal, so this bit is always inactive. The confirmed switch source is PID 0x1E (not 0x21). The field/layout is retained for wire-format compatibility.
-
-**3. TEMPERATURES Data (0x03) - 10 bytes payload**
-```c
-struct Td5TemperaturesData {
-  int16_t coolantTemp;        // °C
-  int16_t fuelTemp;           // °C
-  int16_t inletAirTemp;       // °C
-  int16_t ambientAirTemp;     // °C
-  uint16_t batteryVoltage;    // mV
-};
-```
-
-**4. PRESSURES Data (0x04) - 8 bytes payload**
-```c
-struct Td5PressuresData {
-  uint16_t manifoldPressure;  // kPa
-  uint16_t ambientPressure;   // kPa
-  uint16_t boostPressure;     // kPa (calculated: MAP - AAP)
-  uint16_t referenceVoltage;  // mV (ECU 5V reference)
-};
-```
-
-**5. ACTUATORS Data (0x05) - 8 bytes payload**
-```c
-struct Td5ActuatorsData {
-  uint16_t egrPosition;       // EGR throttle position % * 100
-  uint16_t wastegatePosition; // turbo wastegate position % * 100
-  uint8_t reserved[4];        // future actuators
-};
-```
-
-**6. STATUS Data (0x06) - 8 bytes payload**
-```c
-struct Td5StatusData {
-  uint8_t connectionState;    // ECU connection state (0-4)
-  uint8_t lastErrorCode;      // last ECU error received
-  uint16_t connectionUptime;  // seconds since connection established
-  uint32_t totalPacketsSent;  // ESP-NOW transmission statistics
-};
-```
-
-### Broadcasting Configuration
-
-- **Channel**: Channel 1 (configurable via `ESPNOW_CHANNEL`)
-- **Broadcast Address**: `FF:FF:FF:FF:FF:FF` (no pairing required)
-- **Update Rate**: 250ms per message type (4Hz per type, 24Hz total)
-- **Range**: Typically 100-200m line of sight, 20-50m through obstacles
-- **Maximum Recipients**: Unlimited (broadcast mode)
-
-### Packet Validation
-
-Each packet includes an XOR checksum calculated across the header and payload:
-```c
-uint8_t checksum = 0;
-for (size_t i = 0; i < headerSize + payloadSize; i++) {
-  checksum ^= packetData[i];
-}
-```
-
-### Receiver Implementation Example
-
-```c
-#include <esp_now.h>
-#include <WiFi.h>
-
-void onDataReceived(const uint8_t *mac, const uint8_t *data, int len) {
-  if (len < sizeof(Td5PacketHeader) + 1) return;
-
-  Td5PacketHeader* header = (Td5PacketHeader*)data;
-  uint8_t* payload = (uint8_t*)data + sizeof(Td5PacketHeader);
-  uint8_t receivedChecksum = data[len - 1];
-
-  // Validate checksum
-  uint8_t calculatedChecksum = 0;
-  for (int i = 0; i < len - 1; i++) {
-    calculatedChecksum ^= data[i];
-  }
-
-  if (calculatedChecksum != receivedChecksum) {
-    Serial.println("Checksum validation failed");
-    return;
-  }
-
-  // Process by message type
-  switch (header->messageType) {
-    case 0x01: // FUELLING
-      Td5FuellingData* fuelling = (Td5FuellingData*)payload;
-      Serial.print("Speed: ");
-      Serial.print(fuelling->vehicleSpeed);
-      Serial.println(" km/h");
-      break;
-
-    case 0x02: // INPUTS
-      Td5InputsData* inputs = (Td5InputsData*)payload;
-      bool brakePressed = (inputs->switchStates & 0x01) != 0;
-      Serial.print("Brake: ");
-      Serial.println(brakePressed ? "PRESSED" : "Released");
-      break;
-
-    // Handle other message types...
-  }
-}
-
-void setup() {
-  WiFi.mode(WIFI_STA);
-  esp_now_init();
-  esp_now_register_recv_cb(onDataReceived);
-}
-```
-
-### Integration with Adaptive Cruise Control
-
-The structured message format enables sophisticated cruise control implementations:
-
-1. **Speed Control**: Use FUELLING data for current speed and throttle position
-2. **Safety Monitoring**: Monitor INPUTS data for brake pedal activation
-3. **System Health**: Track TEMPERATURES and PRESSURES for engine protection
-4. **Performance**: Analyze ACTUATORS data for turbo and EGR operation
-
-### Troubleshooting ESP-NOW
-
-- **No Data Received**: Check ESP-NOW initialization and channel configuration
-- **Intermittent Reception**: Verify power supply stability and antenna positioning
-- **Range Issues**: Consider ESP32 variant (some have better RF performance)
-- **Checksum Errors**: Check for interference or power supply noise
-
-## License & Disclaimer
-
-**IMPORTANT**: This is a research project provided for educational purposes only. The protocol implementation is based on reverse-engineering efforts and community research. Accuracy and reliability are not guaranteed.
-
-**Safety Warning**:
-- DO NOT use this tool for safety-critical diagnostics
-- Parameter readings may be inaccurate
-- ECU communication may fail or provide incorrect data
-- Not validated for production use
-- Users assume all risks when using this software
-- ECU modifications should only be performed by qualified professionals
-- Improper use may damage the ECU or vehicle systems
-
-**Legal Notice**:
-- Users are responsible for compliance with local laws and regulations
-- Vehicle warranty may be voided by using aftermarket diagnostic tools
-- This project is not affiliated with Land Rover or diagnostic tool manufacturers
-- Commercial trademarks are property of their respective owners
-
-**Testing Status**: This project is under active development. Features, PID support, and decoding accuracy are subject to change. Not all features have been tested across all ECU variants.
-
-## Contributing
-
-Contributions are welcome! Please feel free to submit issues, feature requests, or pull requests. When contributing, please reference the technical sources listed above and maintain compatibility with the existing protocol implementation.
-
-## Support
-
-For technical support:
-1. Check the troubleshooting section above
-2. Review the referenced community forums
-3. Consult the original source projects listed in references
-4. Submit issues with detailed error logs and hardware configuration
-
----
-
-**Acknowledgments**: This project builds upon community reverse-engineering efforts documented in various GitHub projects and forum discussions. All findings are subject to verification.
-
-**Project Status**: Testing ongoing - Use at your own risk
+**Acknowledgments**: this project builds on community reverse-engineering work, including the projects and forum discussions listed above.
